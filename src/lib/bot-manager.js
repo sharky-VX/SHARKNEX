@@ -133,6 +133,7 @@ async function onConnection(rt, sock, u) {
     rt.owners = new Set([cfg.ownerNumber, rec.number, rec.lid].filter(Boolean));
     db.bots.save();
     resolveChannel(sock).catch(() => {});
+    if (rt.onLinked) { const f = rt.onLinked; rt.onLinked = null; Promise.resolve().then(f).catch((e) => console.error('[link]', e.message)); }
     console.log(`[${rt.id}] en línea como ${rec.number}`);
   }
 

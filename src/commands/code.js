@@ -9,16 +9,18 @@ const mine = (uid) => Object.values(db.bots.data.list).filter((b) => b.type === 
 
 // Instrucciones en el mismo chat y, aparte, el código suelto con botón para copiar
 async function sendCode(ctx, code, body) {
-  await ctx.send({ text: body }, { quoted: ctx.m });
+  const instr = await ctx.send({ text: body }, { quoted: ctx.m });
+  let codeMsg;
   try {
-    return await ctx.sock.sendMessage(ctx.chat, {
+    codeMsg = await ctx.sock.sendMessage(ctx.chat, {
       text: code,
       footer: 'Toca el botón para copiar el código',
       interactiveButtons: [{ name: 'cta_copy', buttonParamsJson: JSON.stringify({ display_text: 'Copiar código', id: 'copy_sharknex', copy_code: code }) }],
     });
   } catch {
-    return ctx.send({ text: code });
+    codeMsg = await ctx.send({ text: code });
   }
+  return [instr?.key, codeMsg?.key].filter(Boolean);
 }
 
 export default [
@@ -41,13 +43,22 @@ export default [
         if (!existing) await deleteBot(rec.id).catch(() => {});
         throw new CmdError(e.message, 'CODE');
       });
-      await sendCode(ctx, r.shown, [
+      const keys = await sendCode(ctx, r.shown, [
         '✦ Vincula tu WhatsApp en 4 pasos',
         '> ✎ 1. Abre WhatsApp y toca los tres puntos ⋮',
         '> ✎ 2. Entra a *Dispositivos vinculados*',
         '> ✎ 3. Toca *Vincular un dispositivo* y luego *Vincular con número de teléfono*',
         '> ✎ 4. Escribe el código que te mando abajo',
       ].join('\n'));
+
+      // cuando el sub bot se conecte: mensaje de éxito y se borran las instrucciones y el código
+      const live = runtime.get(rec.id);
+      if (live) live.onLinked = async () => {
+        const num2 = live.rec.number || uid;
+        const ok = await ctx.sock.sendMessage(ctx.chat, { text: `✦ VINCULACIÓN EXITOSA\n\n> ✎ Bot: *${live.rec.name}*\n> ✎ Número: *+${num2}*\n> ✎ Estado: *en línea*\n\n> ✎ Ya puedes usar tu bot. Escribe *menu* para ver los comandos.` }, { quoted: ctx.m });
+        for (const key of keys) await ctx.sock.sendMessage(ctx.chat, { delete: key }).catch(() => {});
+        return ok;
+      };
     },
   },
 ];
