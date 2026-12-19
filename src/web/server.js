@@ -198,6 +198,7 @@ export function startWeb() {
         const out = await r.fn({ req, res, user, body: b, params: r.re.exec(p).groups || {}, ip });
         return Array.isArray(out) ? send(res, out[0], out[1], out[2]) : send(res, 200, out);
       }
+      if (process.env.DISABLE_WEB_UI === 'true' && !p.startsWith('/uploads/')) return send(res, 404, { error: 'La interfaz web está alojada en Vercel.' });
       if (p === '/') return serve(req, res, path.join(PUBLIC, who(req) ? 'app.html' : 'index.html'));
       if (p === '/banner.jpg') return serve(req, res, path.join(ASSETS, 'banner.jpg'), true);
       if (p.startsWith('/uploads/')) { const f = inside(UPLOADS, p.slice(9)); return f ? serve(req, res, f, true) : res.end(); }
