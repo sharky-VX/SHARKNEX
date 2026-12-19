@@ -23,14 +23,16 @@ export default [
         buf = await media.download();
       }
       try {
-        const sec = Math.min(30, await probeSec(buf));
+        const max = Math.min(30, await probeSec(buf));
         const { pack, author } = meta(ctx);
-        let webp;
-        try { webp = await buildAnimated(buf, sec); } catch { webp = await toWebp(buf, { animated: true, pack, author, seconds: Math.min(sec, 10) }); }
-        // WhatsApp no guarda stickers de más de ~1 MB: si no cabe, se manda como video con la misma descripción
-        if (webp.length > 1000 * 1024) {
-          return ctx.send({ video: buf, mimetype: 'video/mp4', caption: `${author}` }, { quoted: ctx.m });
+        // Siempre sticker, nunca video: se busca la mayor duración (máx. 30 s) que quepa en el límite de WhatsApp (1 MB)
+        let webp = null; let sec = max;
+        for (const t of [max, 20, 15, 10, 6, 3]) {
+          if (t > max) continue;
+          const w = await buildAnimated(buf, t).catch(() => null);
+          if (w && w.length <= 1000 * 1024) { webp = w; sec = t; break; }
         }
+        if (!webp) { sec = Math.min(max, 3); webp = await toWebp(buf, { animated: true, pack, author, seconds: sec }); }
         const opus = await buildOpus(buf, sec).catch(() => null);
         if (!opus) return ctx.send({ sticker: webp }, { quoted: ctx.m });
         await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, sec);
