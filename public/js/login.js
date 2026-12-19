@@ -22,7 +22,7 @@ $('f').onsubmit = async (ev) => {
     const r = await fetch(`/api/auth/${reg ? 'register' : 'login'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: p, name: $('name').value }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'No se pudo entrar.');
-    location.href = '/';
+    location.replace('/app.html');
   } catch (e) {
     $('e').textContent = pickErr(e.message);
     $('go').disabled = false; $('go').textContent = reg ? 'Crear cuenta' : 'Entrar';
