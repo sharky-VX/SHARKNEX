@@ -93,8 +93,17 @@ async function menu(ctx) {
   }
   const cat = reg.CATS.find((c) => norm(c.id) === arg || norm(c.label) === arg);
   if (cat) {
-    const body = catBlock(cat, reg.commands.filter((c) => c.cat === cat.id));
-    return ctx.send({ text: body, mentions, contextInfo: { externalAdReply: { title: `${cfg.brand} · ${cat.label}`, body: `${reg.commands.filter((c) => c.cat === cat.id).length} comandos`, thumbnail: await smallBanner(rec, img), mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } } }, opts);
+    // foto completa del banner con la lista de la categoría como pie; si WhatsApp la rechaza, vista previa grande
+    const list = reg.commands.filter((c) => c.cat === cat.id);
+    const body = catBlock(cat, list);
+    try {
+      return await ctx.send({ image: img, caption: body, mentions }, opts);
+    } catch {
+      return ctx.send({
+        text: body, mentions,
+        contextInfo: { externalAdReply: { title: `${cfg.brand} · ${cat.label}`, body: `${list.length} comandos`, thumbnail: await smallBanner(rec, img), mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
+      }, opts);
+    }
   }
   const cmd = reg.byName.get(arg);
   if (cmd) {
