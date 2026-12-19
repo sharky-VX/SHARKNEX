@@ -25,15 +25,23 @@ export default [
       try {
         const max = Math.min(30, await probeSec(buf));
         const { pack, author } = meta(ctx);
-        // Siempre sticker, nunca video: se busca la mayor duración (máx. 30 s) que quepa en el límite de WhatsApp (1 MB)
-        let webp = null; let sec = max;
-        for (const t of [max, 20, 15, 10, 6, 3]) {
-          if (t > max) continue;
-          const w = await buildAnimated(buf, t).catch(() => null);
-          if (w && w.length <= 1000 * 1024) { webp = w; sec = t; break; }
+        // Animación y audio se codifican al mismo tiempo para ahorrar tiempo
+        const [webpFirst, opusFirst] = await Promise.all([
+          buildAnimated(buf, max).catch(() => null),
+          buildOpus(buf, max).catch(() => null),
+        ]);
+        let webp = webpFirst && webpFirst.length <= 1000 * 1024 ? webpFirst : null;
+        let sec = max;
+        if (!webp) {
+          // pesa más de 1 MB: se acorta la duración hasta que quepa
+          for (const t of [15, 10, 6, 3]) {
+            if (t >= max) continue;
+            const w = await buildAnimated(buf, t).catch(() => null);
+            if (w && w.length <= 1000 * 1024) { webp = w; sec = t; break; }
+          }
+          if (!webp) { sec = 3; webp = await toWebp(buf, { animated: true, pack, author, seconds: sec }); }
         }
-        if (!webp) { sec = Math.min(max, 3); webp = await toWebp(buf, { animated: true, pack, author, seconds: sec }); }
-        const opus = await buildOpus(buf, sec).catch(() => null);
+        const opus = sec === max ? opusFirst : await buildOpus(buf, sec).catch(() => null);
         if (!opus) return ctx.send({ sticker: webp }, { quoted: ctx.m });
         await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, sec);
       } finally { if (file) rm(file); }

@@ -38,7 +38,8 @@ const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t
 
 export async function buildAnimated(buf, sec) {
   // Buena calidad primero; si pesa más de 1 MB baja un poco la calidad (pocas pasadas para que sea rápido)
-  const tries = [{ fps: 15, q: 28, s: sec }, { fps: 12, q: 22, s: sec }, { fps: 10, q: 18, s: Math.min(sec, 15) }, { fps: 8, q: 14, s: Math.min(sec, 10) }];
+  // Primera pasada rápida y de buena calidad (12 fps); si pesa más de 1 MB, baja un poco
+  const tries = [{ fps: 12, q: 24, s: sec }, { fps: 10, q: 18, s: sec }, { fps: 8, q: 14, s: Math.min(sec, 15) }];
   let best = null;
   for (const t of tries) {
     try {
