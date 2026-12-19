@@ -1,0 +1,210 @@
+import { cfg } from '../config.js';
+import { db } from './db.js';
+import { registry } from '../commands/index.js';
+import { runtime } from './registry.js';
+import { card as buildCard } from './fmt.js';
+import { CmdError } from './errors.js';
+import { send } from './send.js';
+import { unwrap, ctype, textOf, num, isGroupJid, isPn, MEDIA, parseCommand } from './msg.js';
+import { getMeta, findParticipant, isAdminP, once } from './groups.js';
+
+const SKIP = new Set(['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'pollUpdateMessage',
+  'keepInChatMessage', 'encReactionMessage', 'editedMessage', 'pinInChatMessage', 'messageContextInfo']);
+
+const remember = (set, id, cap) => { set.add(id); if (set.size > cap) set.delete(set.values().next().value); };
+const tsOf = (t) => (t && typeof t === 'object' ? (t.low ?? Number(t.toString())) : Number(t));
+
+// Reacciones en orden (nunca bloquean la ejecución del comando)
+function reactor(sock, key) {
+  let chain = Promise.resolve();
+  return (emoji) => {
+    chain = chain.then(() => sock.sendMessage(key.remoteJid, { react: { text: emoji, key } })).catch(() => {});
+    return chain;
+  };
+}
+
+export function handleUpsert(rt, ev) {
+  for (const m of ev.messages || []) {
+    onMessage(rt, m, ev.type).catch((e) => console.error(`[${rt.id}] handler:`, e?.message || e));
+  }
+}
+
+const bizCache = new Map();
+async function isBusiness(sock, jids) {
+  for (const j of jids) {
+    const k = num(j); const c = bizCache.get(k);
+    if (c && Date.now() - c.t < 3600e3) { if (c.v) return true; continue; }
+    let v = false;
+    try { const p = await sock.getBusinessProfile(j); v = !!p?.wid; } catch { v = false; }
+    bizCache.set(k, { t: Date.now(), v });
+    if (bizCache.size > 5000) bizCache.delete(bizCache.keys().next().value);
+    if (v) return true;
+  }
+  return false;
+}
+
+async function onMessage(rt, m, type) {
+  const key = m.key;
+  if (!key?.id || !m.message) return;
+  const chat = key.remoteJid;
+  if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter') || chat.endsWith('@broadcast')) return;
+  if (rt.sent.has(key.id) || rt.seen.has(key.id)) return;
+  remember(rt.seen, key.id, 1000);
+
+  // mensajes viejos (historial / reconexión) no se ejecutan
+  const age = Date.now() / 1000 - tsOf(m.messageTimestamp);
+  if (Number.isFinite(age) && age > (type === 'notify' ? 300 : 60)) return;
+
+  const msg = unwrap(m.message);
+  const t = ctype(msg);
+  if (!t || SKIP.has(t)) return;
+
+  const sock = rt.sock;
+  const me = sock.user || {};
+  const fromMe = !!key.fromMe;
+  const isGroup = isGroupJid(chat);
+
+  // identidades del remitente (PN y LID)
+  const senderIds = [key.participant, key.participantAlt, key.participantPn, key.remoteJidAlt, isGroup ? null : chat].filter(Boolean);
+  if (fromMe) senderIds.push(me.id, me.lid);
+  const sender = fromMe ? (me.id || chat) : (key.participant || chat);
+  const text = textOf(msg);
+
+  if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {});
+
+  const rec = rt.rec;
+  let parsed = parseCommand(text, rec.prefixes?.length ? rec.prefixes : ['none']);
+  let cmd = parsed && registry.byName.get(parsed.name);
+  if (!cmd && isGroup && !fromMe && db.chats.data.groups[chat]?.ellenAuto === true && (text || t === 'audioMessage' || t === 'stickerMessage')) {
+    const last = rt.autoAt?.get(chat) || 0;
+    if (Date.now() - last > 2500) {
+      (rt.autoAt ||= new Map()).set(chat, Date.now());
+      parsed = { used: '', name: 'ellen', argText: (text || '').trim(), noPrefix: true };
+      cmd = registry.byName.get('ellen');
+    }
+  }
+  if (!parsed || !cmd) return;
+  // Bot primario del grupo: si está en línea, solo él ejecuta los comandos ahí
+  if (isGroup) {
+    const pid = db.chats.data.groups[chat]?.primary;
+    if (pid && pid !== rt.rec.id && runtime.get(pid)?.status === 'online') return;
+  }
+  if (parsed.noPrefix && cmd.prefixOnly?.includes(parsed.name)) return;
+
+  const isOwner = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
+
+  const react = reactor(sock, key);
+  react('🕒');
+
+  const pnJid = senderIds.find(isPn) || sender;
+  const uid = num(pnJid);
+  const argText = parsed.argText;
+
+  // citado
+  const ci = msg[t]?.contextInfo;
+  let quoted = null;
+  if (ci?.quotedMessage) {
+    const qm = unwrap(ci.quotedMessage);
+    quoted = {
+      msg: qm, id: ci.stanzaId, sender: ci.participant || (isGroup ? null : chat), text: textOf(qm),
+      key: { remoteJid: chat, id: ci.stanzaId, participant: ci.participant },
+    };
+  }
+  const mentioned = ci?.mentionedJid || [];
+
+  const mediaOf = (kinds) => {
+    for (const s of [{ msg, key }, quoted && { msg: quoted.msg, key: quoted.key }]) {
+      if (!s) continue;
+      const mt = ctype(s.msg);
+      const kind = MEDIA[mt];
+      if (kind && (!kinds || kinds.includes(kind))) {
+        const c = s.msg[mt];
+        return {
+          kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback),
+          download: async () => {
+            const { WA } = await import('./wa.js');
+            return WA.downloadMediaMessage({ key: s.key, message: s.msg }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+          },
+        };
+      }
+    }
+    return null;
+  };
+
+  const ctx = {
+    rt, bot: rt, sock, m, key, chat, isGroup, sender, senderIds, uid, fromMe, isOwner,
+    pushName: m.pushName || '', name: parsed.name, prefix: parsed.used,
+    text: argText, args: argText ? argText.split(/\s+/) : [], raw: text, quoted, mentioned, registry,
+    react,
+    media: mediaOf,
+    send: (content, o = {}) => send(rt, chat, content, { quoted: m, ...o }),
+    card: ({ title, rows, body, foot, image, video, mentions, quote = true, forward = false, x = false }) => {
+      const out = buildCard({ title, rows, body, foot, x });
+      const content = image ? { image, caption: out } : video ? { video, caption: out } : { text: out };
+      if (mentions?.length) content.mentions = mentions;
+      return send(rt, chat, content, { quoted: quote ? m : undefined, forward });
+    },
+    group: () => getMeta(sock, chat),
+    async isAdmin() { const p = findParticipant(await getMeta(sock, chat), senderIds); return isAdminP(p); },
+    async botIsAdmin() { const p = findParticipant(await getMeta(sock, chat), [me.id, me.lid]); return isAdminP(p); },
+    target() { return mentioned[0] || quoted?.sender || null; },
+  };
+
+  const timer = setTimeout(() => react('⌛'), 700);
+  try {
+    if (rec.mode === 'private' && !isOwner && !['menu'].includes(cmd.name)) throw new CmdError('Este bot está en modo privado.', 'PRIVADO');
+    if (cmd.group && !isGroup) throw new CmdError('Este comando solo funciona en grupos.');
+    if (cmd.owner && !isOwner) throw new CmdError('Solo el owner puede usar este comando.');
+    if (cmd.admin && !isOwner && !(await ctx.isAdmin())) throw new CmdError('Solo los admins del grupo pueden usar esto.');
+    if (cmd.botAdmin && !(await ctx.botIsAdmin())) throw new CmdError('Necesito ser admin del grupo para hacer eso.');
+    if (ctx.pushName) { const u = db.eco.data.users[uid]; if (u && u.name !== ctx.pushName) { u.name = ctx.pushName; db.eco.save(); } }
+    await cmd.run(ctx);
+    db.stats.data.cmd[cmd.name] = (db.stats.data.cmd[cmd.name] || 0) + 1;
+    db.stats.data.user[uid] = (db.stats.data.user[uid] || 0) + 1; db.stats.save();
+    clearTimeout(timer);
+    react('✔️');
+  } catch (e) {
+    clearTimeout(timer);
+    react('✖️');
+    if (!e?.user) console.error(`[${rt.id}] ${cmd.name}:`, e?.message || e);
+    const body = e?.user ? e.message : `Algo falló: ${String(e?.message || e).slice(0, 160)}`;
+    const ej = e?.showUsage && cmd.usage ? `\n> ✎ Ej: ${parsed.used || ''}${cmd.name} ${cmd.usage}` : '';
+    send(rt, chat, { text: `✦ ${body}${ej}` }, { quoted: m }).catch(() => {});
+  }
+}
+
+async function antilink(rt, m, chat, text, ids) {
+  const g = db.chats.data.groups[chat];
+  if (!g?.antilink || m.key.fromMe) return;
+  if (!/chat\.whatsapp\.com\/[A-Za-z0-9]{10,}/i.test(text)) return;
+  const sock = rt.sock;
+  const meta = await getMeta(sock, chat);
+  if (!isAdminP(findParticipant(meta, [sock.user?.id, sock.user?.lid]))) return;
+  const who = findParticipant(meta, ids);
+  if (!who || isAdminP(who)) return;
+  if (!once(`antilink:${m.key.id}`)) return;
+  await sock.sendMessage(chat, { delete: m.key }).catch(() => {});
+  await sock.groupParticipantsUpdate(chat, [who.id], 'remove').catch(() => {});
+  await sock.sendMessage(chat, {
+    text: buildCard({ title: 'ANTILINK', body: `@${num(who.id)} fue expulsado por enviar un enlace de grupo.` }),
+    mentions: [who.id],
+  }).catch(() => {});
+}
+
+export async function handleParticipants(rt, ev) {
+  const g = db.chats.data.groups[ev.id] || {};
+  const jids = (ev.participants || []).map((p) => (typeof p === 'string' ? p : p.id || p.phoneNumber)).filter(Boolean);
+  if (!jids.length) return;
+  let name = 'el grupo';
+  try { name = (await getMeta(rt.sock, ev.id)).subject || name; } catch { /* */ }
+  const fill = (tpl) => tpl.replace(/\{user\}/g, jids.map((j) => `@${num(j)}`).join(' ')).replace(/\{group\}/g, name);
+  if (ev.action === 'add' && g.welcome) {
+    if (!once(`welcome:${ev.id}:${jids.join(',')}`, 20000)) return;
+    const body = g.welcomeText ? fill(g.welcomeText) : `Hola ${jids.map((j) => `@${num(j)}`).join(' ')}, bienvenido a la elite de ${name}.`;
+    await send(rt, ev.id, { text: buildCard({ title: 'Bienvenido', body: `> 𓆩✰𓆪 ${body}` }), mentions: jids }).catch(() => {});
+  }
+  if (ev.action === 'remove' && g.bye) {
+    const body = g.byeText ? fill(g.byeText) : `${jids.map((j) => `@${num(j)}`).join(' ')} salió de ${name}. Hasta luego.`;
+    await send(rt, ev.id, { text: buildCard({ title: 'Adiós', body: `> 𓆩✰𓆪 ${body}` }), mentions: jids }).catch(() => {});
+  }
+}

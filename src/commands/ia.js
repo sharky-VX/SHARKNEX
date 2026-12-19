@@ -1,0 +1,79 @@
+import { cfg } from '../config.js';
+import { gemini } from '../lib/gemini.js';
+import { ellenPrompt } from '../lib/ellen.js';
+import { waFormat } from '../lib/fmt.js';
+import { usageErr } from '../lib/errors.js';
+import { webpToPng } from '../lib/media.js';
+
+const mem = new Map(); // memoria corta por bot+chat+usuario
+const TTL = 2 * 60 * 60 * 1000;
+const MAX_PAIRS = 5;
+const mkey = (c) => `${c.rt.id}|${c.chat}|${c.uid}`;
+const history = (c) => { const m = mem.get(mkey(c)); return m && Date.now() - m.t < TTL ? m.h : []; };
+function remember(c, q, a) {
+  const k = mkey(c);
+  const cur = mem.get(k);
+  const m = cur && Date.now() - cur.t < TTL ? cur : { h: [] };
+  m.h.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: a }] });
+  while (m.h.length > MAX_PAIRS * 2) m.h.splice(0, 2);
+  m.t = Date.now();
+  mem.set(k, m);
+  if (mem.size > 3000) mem.delete(mem.keys().next().value);
+}
+const botName = (c) => c.rt.rec.name || cfg.brand;
+const system = (c) => ellenPrompt({ userName: c.pushName || 'alguien', where: c.isGroup ? 'un grupo de WhatsApp' : 'un chat privado', owner: c.isOwner });
+
+const plain = (ctx, text) => ctx.send({ text, mentions: [] }, { quoted: ctx.m });
+
+export default [
+  {
+    name: 'ellen', aliases: ['ia', 'ai', 'joe', 'ellenjoe', 'gemini', 'vision', 'describir', 'analiza'], cat: 'ia', usage: '<mensaje> (o con una imagen)',
+    desc: 'Habla con Ellen Joe; con imagen, la describe',
+    run: async (ctx) => {
+      const media = ctx.media(['image', 'audio', 'sticker']);
+      let image;
+      if (media) {
+        let buffer = await media.download();
+        let mime = media.mime || 'image/jpeg';
+        if (media.kind === 'sticker') { buffer = await webpToPng(buffer); mime = 'image/png'; }
+        if (media.kind === 'audio') mime = mime.split(';')[0] || 'audio/ogg';
+        image = { buffer, mime };
+      }
+      const hint = media ? { image: 'Describe esta imagen.', audio: 'Escucha este audio y responde a lo que dice.', sticker: 'Mira este sticker y responde con lo que expresa.' }[media.kind] : '';
+      const q = ctx.text || ctx.quoted?.text || hint;
+      if (!q) throw usageErr('Dime algo. No adivino.');
+      const out = waFormat(await gemini({ system: system(ctx), history: image ? [] : history(ctx), text: q, image, maxTokens: 400 }));
+      if (!image) remember(ctx, q, out);
+      await plain(ctx, out);
+    },
+  },
+  {
+    name: 'traducir', aliases: ['tr', 'translate'], cat: 'ia', usage: '<idioma> <texto>',
+    desc: 'Traduce un texto al idioma que pidas',
+    run: async (ctx) => {
+      const lang = ctx.args[0];
+      const text = ctx.args.slice(1).join(' ') || ctx.quoted?.text;
+      if (!lang || !text) throw usageErr('Dime el idioma y el texto (o responde a un mensaje).');
+      const out = await gemini({ text: `Traduce al idioma "${lang}" el siguiente texto. Responde SOLO con la traducción, sin comillas ni explicaciones.\n\n${text}`, maxTokens: 1200 });
+      await ctx.card({ title: 'Traducción', rows: [['Idioma', lang]], body: waFormat(out) });
+    },
+  },
+  {
+    name: 'resumir', aliases: ['resumen', 'resume'], cat: 'ia', usage: '<texto> (o responde a un mensaje)',
+    desc: 'Resume un texto largo en pocas líneas',
+    run: async (ctx) => {
+      const text = ctx.text || ctx.quoted?.text;
+      if (!text || text.length < 80) throw usageErr('Pásame un texto más largo o responde a uno.');
+      const out = await gemini({ text: `Resume el siguiente texto en español, en máximo 5 viñetas cortas, sin introducción:\n\n${text}`, maxTokens: 900 });
+      await ctx.card({ title: 'Resumen', body: waFormat(out) });
+    },
+  },
+  {
+    name: 'resetia', aliases: ['reset', 'olvidar'], cat: 'ia', usage: '',
+    desc: 'Borra la memoria de Ellen en este chat',
+    run: async (ctx) => {
+      mem.delete(mkey(ctx));
+      await ctx.card({ title: 'Memoria', body: 'Listo. Ya olvidé de qué hablábamos.' });
+    },
+  },
+];

@@ -1,0 +1,21 @@
+{
+  "name": "sharknex-bot",
+  "version": "1.0.0",
+  "description": "SHARKNEX - Bot de WhatsApp (Ellen Joe) con panel web, login y hasta 90 sub bots",
+  "type": "module",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "jimp": "^1.6.0",
+    "node-webpmux": "^3.2.1",
+    "pino": "^9.5.0",
+    "yt-search": "^2.12.1",
+    "baileys": "^7.0.0"
+  }
+}
