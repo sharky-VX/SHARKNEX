@@ -72,13 +72,10 @@ async function menu(ctx) {
 
   // menu: banner + TODOS los comandos (la lista va en un solo mensaje de texto)
   if (!arg) {
-    // decoración original: bloques por categoría, banner como vista previa del mismo mensaje
+    // banner como imagen arriba (con el encabezado) y debajo la lista completa con la decoración de siempre
     const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
-    return ctx.send({
-      text: `${header(ctx)}\n\n${all}`,
-      mentions,
-      contextInfo: { externalAdReply: { title: cfg.channelName, body: `${rec.name || cfg.brand} · ${reg.commands.length} comandos`, thumbnail: await smallBanner(rec, img), mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
-    }, opts);
+    await ctx.send({ image: await smallBanner(rec, img), caption: header(ctx), mentions }, opts);
+    return ctx.send({ text: all, mentions }, opts);
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {
