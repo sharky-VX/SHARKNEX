@@ -72,24 +72,11 @@ async function menu(ctx) {
 
   // menu: banner + TODOS los comandos (la lista va en un solo mensaje de texto)
   if (!arg) {
-    fullList ??= reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
-    // UN solo mensaje: texto con todos los comandos y el banner como vista previa grande arriba
-    const thumbnail = await smallBanner(rec, img);
-    return ctx.send({
-      text: `${header(ctx)}\n\n${fullList}`,
-      mentions,
-      contextInfo: {
-        externalAdReply: {
-          title: cfg.channelName,
-          body: `${ctx.rt.rec.name || cfg.brand} · ${reg.commands.length} comandos`,
-          thumbnail,
-          mediaType: 1,
-          renderLargerThumbnail: true,
-          showAdAttribution: false,
-          sourceUrl: cfg.channelLink,
-        },
-      },
-    }, opts);
+    // un solo mensaje: banner + encabezado + todos los nombres de comandos por categoría
+    const names = reg.CATS.map((cat) => `❀ *${cat.label}*\n${reg.commands.filter((c) => c.cat === cat.id).map((c) => c.name).join(' · ')}`).join('\n\n');
+    let cap = `${header(ctx)}\n\n${names}`;
+    if (cap.length > 1000) cap = `${cap.slice(0, 997)}…`;
+    return ctx.send({ image: await smallBanner(rec, img), caption: cap, mentions }, opts);
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {

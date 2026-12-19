@@ -29,4 +29,3 @@ Se crea la cuenta admin (`ADMIN_USER`, por defecto `sharky`). Si `ADMIN_PASS` es
 - Prefijo `none` en un número personal: cualquier mensaje que empiece con una palabra de comando lo ejecuta. El bot responde también a su propio número.
 - Descargas: YouTube/Instagram desde IPs de servidor a veces piden cookies (`YTDLP_COOKIES`). TikTok, Pinterest, anime y gacha usan APIs públicas.
 - `FORWARD_ALL=true` hace que todas las respuestas salgan como reenviadas del canal (el menú siempre sale así).
-# SHARKNEX
