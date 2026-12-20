@@ -3,12 +3,30 @@ import { usageErr, CmdError } from '../lib/errors.js';
 import fs from 'node:fs';
 import { cfg } from '../config.js';
 
+const clipPack = (q) => String(q).slice(0, 24);
 const meta = (ctx) => {
   const [a, b] = (ctx.text || '').split('|').map((s) => s.trim());
   return { pack: a || 'SHARKNEX', author: b || `SHARKNEX ° ${ctx.pushName || ctx.uid}` };
 };
 
+import { imageSearch } from '../lib/imgsearch.js';
+
 export default [
+  {
+    name: 'spack', aliases: ['paquete', 'stickerpack'], cat: 'stickers', usage: '<tema>', desc: 'Manda un paquete de stickers del tema que pidas (hasta 10)',
+    run: async (ctx) => {
+      const q = (ctx.text || '').trim();
+      if (!q) throw usageErr('Escribe el tema. Ej: .spack gatos');
+      const imgs = await imageSearch(q, 10);
+      const author = `SHARKNEX ° ${ctx.pushName || ctx.uid}`;
+      // se convierten todas a la vez y se mandan en orden
+      const webps = await Promise.all(imgs.map((i) => toWebp(i.buf, { animated: false, pack: clipPack(q), author }).catch(() => null)));
+      const ok = webps.filter(Boolean);
+      if (!ok.length) throw new CmdError('No pude preparar stickers de ese tema.', 'SPACK');
+      await ctx.card({ title: 'Paquete', rows: [['Tema', clipPack(q)], ['Stickers', ok.length]], foot: false }).catch(() => {});
+      for (const w of ok) await ctx.send({ sticker: w });
+    },
+  },
   {
     name: 'ss', aliases: ['stickersound', 'stickeraudio', 'ssaudio', 'stickerconaudio'], cat: 'stickers', usage: '(responde a un video) o <enlace de TikTok>', desc: 'Sticker animado cuadrado con audio (máx. 30 s)',
     run: async (ctx) => {

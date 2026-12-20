@@ -1,6 +1,7 @@
 import { db } from '../lib/db.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { num } from '../lib/msg.js';
+import { findParticipant, isAdminP } from '../lib/groups.js';
 
 const gset = (chat) => (db.chats.data.groups[chat] ||= {});
 const toggle = (ctx, key, label) => {
@@ -37,7 +38,41 @@ const switchFor = (name, label, key, desc, invert = false) => ({
   },
 });
 
+const mutedOf = (chat) => ((db.chats.data.groups[chat] ||= {}).muted ||= {});
+
 export default [
+  {
+    name: 'mute', aliases: ['silenciar'], cat: 'grupos', usage: '@usuario [minutos]', desc: 'Silencia a un miembro (se borran sus mensajes)', group: true, admin: true, botAdmin: true,
+    run: async (ctx) => {
+      const t = ctx.target();
+      if (!t) throw usageErr('Menciona o responde al usuario. Ej: .mute @usuario 30');
+      const who = findParticipant(await ctx.group(), [t]);
+      if (isAdminP(who)) throw new CmdError('No puedo silenciar a un admin.');
+      const mins = Number(ctx.args.find((a) => /^\d+$/.test(a)));
+      mutedOf(ctx.chat)[num(t)] = mins ? Date.now() + mins * 60e3 : 0;
+      db.chats.save();
+      await ctx.card({ title: 'Silenciado', rows: [['Usuario', `@${num(t)}`], ['Tiempo', mins ? `${mins} min` : 'hasta quitarlo']], mentions: [t] });
+    },
+  },
+  {
+    name: 'unmute', aliases: ['desilenciar'], cat: 'grupos', usage: '@usuario', desc: 'Quita el silencio a un miembro', group: true, admin: true,
+    run: async (ctx) => {
+      const t = ctx.target();
+      if (!t) throw usageErr('Menciona o responde al usuario.');
+      delete mutedOf(ctx.chat)[num(t)]; db.chats.save();
+      await ctx.card({ title: 'Silencio', body: `@${num(t)} ya puede escribir.`, mentions: [t] });
+    },
+  },
+  {
+    name: 'mutelist', aliases: ['silenciados'], cat: 'grupos', usage: '', desc: 'Lista de miembros silenciados', group: true, admin: true,
+    run: async (ctx) => {
+      const now = Date.now();
+      const list = Object.entries(mutedOf(ctx.chat)).filter(([, exp]) => !exp || exp > now);
+      if (!list.length) throw new CmdError('No hay nadie silenciado en este grupo.', 'MUTE');
+      const lines = list.map(([id, exp], i) => `> ✎ *${i + 1}.* @${id}: ${exp ? `${Math.ceil((exp - now) / 60e3)} min` : 'indefinido'}`).join('\n');
+      await ctx.send({ text: `✦ SILENCIADOS (${list.length})\n\n${lines}`, mentions: list.map(([id]) => `${id}@s.whatsapp.net`) }, { quoted: ctx.m });
+    },
+  },
   switchFor('onlyadmin', 'Solo admins', 'onlyAdmin', 'Solo los admins pueden usar los comandos del bot en el grupo'),
   switchFor('economia', 'Economía', 'economy', 'Activa o desactiva los comandos de economía en el grupo', true),
   switchFor('gacha', 'Gacha', 'gacha', 'Activa o desactiva los comandos de gacha en el grupo', true),

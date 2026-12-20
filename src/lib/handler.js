@@ -71,6 +71,15 @@ async function onMessage(rt, m, type) {
   const text = textOf(msg);
 
   if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {});
+  if (isGroup && !fromMe) {
+    const mt = db.chats.data.groups[chat]?.muted || {};
+    const exp = mt[num(sender)] ?? mt[num(key.participant || '')];
+    if (exp !== undefined && (exp === 0 || exp > Date.now())) {
+      const who = findParticipant(await getMeta(sock, chat), senderIds);
+      const ownerLike = senderIds.some((j) => rt.owners.has(num(j)));
+      if (!isAdminP(who) && !ownerLike) { await sock.sendMessage(chat, { delete: key }).catch(() => {}); return; }
+    }
+  }
 
   const rec = rt.rec;
   let parsed = parseCommand(text, rec.prefixes?.length ? rec.prefixes : ['none']);
