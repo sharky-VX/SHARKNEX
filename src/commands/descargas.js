@@ -63,39 +63,66 @@ async function viaYtdlp(ctx, name, hosts) {
 }
 
 // ───────── TikTok ─────────
-const abs = (u) => (u?.startsWith('/') ? `https://www.tikwm.com${u}` : u);
-async function tiktok(ctx) {
-  let u = ctx.text || ctx.quoted?.text?.match(/https?:\/\/\S+/)?.[0];
-  if (!u) throw usageErr('Pásame un enlace de TikTok o una búsqueda.');
-  if (!isUrl(u)) {
-    const s = await getJson(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(u)}&count=1&cursor=0`).catch(() => null);
-    const v = s?.data?.videos?.[0];
-    if (!v) throw new CmdError('No encontré videos con esa búsqueda. Pásame un enlace.', 'TIKTOK');
-    u = `https://www.tiktok.com/@${v.author?.unique_id}/video/${v.video_id}`;
+// Búsqueda: primero la API de tikwm; si falla, se buscan enlaces de TikTok en Bing
+async function tiktokSearch(q, n) {
+  const out = [];
+  const s = await getJson(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(q)}&count=${n}&cursor=0`, { timeout: 12000 }).catch(() => null);
+  for (const v of s?.data?.videos || []) out.push(`https://www.tiktok.com/@${v.author?.unique_id}/video/${v.video_id}`);
+  if (out.length >= n) return out.slice(0, n);
+  const html = await getText(`https://www.bing.com/search?q=${encodeURIComponent(`tiktok ${q}`)}`, { timeout: 12000 }).catch(() => '');
+  for (const m of html.matchAll(/https?:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/video\/\d+/g)) {
+    if (!out.includes(m[0])) out.push(m[0]);
+    if (out.length >= n) break;
   }
+  return out.slice(0, n);
+}
+
+// Descarga un TikTok: tikwm (sin marca de agua); si falla, yt-dlp
+async function tiktokVideo(ctx, u, asCard = true) {
   let d = null;
   try {
-    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=1`);
+    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=1`, { timeout: 15000 });
     if (j?.code === 0) d = j.data;
-  } catch { /* cae al respaldo */ }
-  if (!d) {
-    // respaldo: yt-dlp (soporta TikTok)
-    const { file, meta } = await ytdlp(u, 'video');
-    try {
-      if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El video pesa demasiado para WhatsApp.', 'TIKTOK');
-      const rows = [['Título', clip(meta.title || 'Sin título', 70)]];
-      if (meta.uploader) rows.push(['Autor', meta.uploader]);
-      if (meta.duration) rows.push(['Duración', meta.duration]);
-      rows.push(['Enlace', u]);
-      return ctx.card({ title: 'TikTok', rows, video: { url: file } });
-    } finally { rm(file); }
-  }
-  const rows = [['Título', clip(d.title || 'Sin título', 70)], ['Autor', d.author?.nickname || '—'], ['Duración', d.duration ? `${d.duration}s` : '—'], ['Enlace', u]];
-  if (d.images?.length) {
-    await Promise.all(d.images.slice(0, 5).map((img, i) => ctx.card({ title: 'TikTok', rows: i === 0 ? rows : [['Imagen', `${i + 1}/${Math.min(5, d.images.length)}`]], image: { url: abs(img) }, foot: i === 0 })));
+  } catch { /* respaldo */ }
+  const rows = (title, author, dur) => { const r = [['Título', clip(title || 'TikTok', 70)]]; if (author) r.push(['Autor', author]); if (dur) r.push(['Duración', dur]); r.push(['Enlace', u]); return r; };
+  if (d && d.images?.length) {
+    for (const img of d.images.slice(0, 5)) await ctx.send({ image: { url: abs(img) } }, { quoted: ctx.m });
     return;
   }
-  await ctx.card({ title: 'TikTok', rows, video: { url: abs(d.hdplay || d.play) } });
+  if (d?.hdplay || d?.play) {
+    if (asCard) await ctx.card({ title: 'TikTok', rows: rows(d.title, d.author?.nickname, d.duration ? `${d.duration}s` : ''), foot: false }).catch(() => {});
+    return ctx.send({ video: { url: abs(d.hdplay || d.play) }, mimetype: 'video/mp4', caption: `✦ ${clip(d.title || 'TikTok', 80)}` }, { quoted: ctx.m });
+  }
+  const { file, meta } = await ytdlp(u, 'video');
+  try {
+    if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El video pesa demasiado para WhatsApp.', 'TIKTOK');
+    if (asCard) await ctx.card({ title: 'TikTok', rows: rows(meta.title, meta.uploader, meta.duration), foot: false }).catch(() => {});
+    await ctx.send({ video: fs.readFileSync(file), mimetype: 'video/mp4', caption: `✦ ${clip(meta.title || 'TikTok', 80)}` }, { quoted: ctx.m });
+  } finally { rm(file); }
+}
+
+async function tiktok(ctx) {
+  const raw = ctx.text || ctx.quoted?.text || '';
+  const link = raw.match(/https?:\/\/\S+/)?.[0];
+  if (link) {
+    if (!/tiktok\.com|vt\.tiktok|vm\.tiktok/i.test(link)) throw usageErr('Pásame un enlace de TikTok o escribe qué buscar.');
+    return tiktokVideo(ctx, link);
+  }
+  if (!raw) throw usageErr('Pásame un enlace de TikTok o escribe qué buscar.');
+  const [u] = await tiktokSearch(raw, 1);
+  if (!u) throw new CmdError('No encontré videos de TikTok con esa búsqueda.', 'TIKTOK');
+  return tiktokVideo(ctx, u);
+}
+
+async function tiktoksearch(ctx) {
+  const raw = (ctx.text || '').trim();
+  if (!raw) throw usageErr('Escribe qué buscar en TikTok. Puedes poner un número al final (1 a 5).');
+  const m = raw.match(/^(.*?)(?:\s+(\d))?$/s);
+  const q = m[1].trim(); const n = Math.min(5, Math.max(1, Number(m[2]) || 3));
+  const urls = await tiktokSearch(q, n);
+  if (!urls.length) throw new CmdError('No encontré videos de TikTok con esa búsqueda.', 'TIKTOK');
+  await ctx.card({ title: 'TikTok', rows: [['Búsqueda', clip(q, 60)], ['Videos', urls.length]], foot: false }).catch(() => {});
+  for (const u of urls) await tiktokVideo(ctx, u, false).catch(() => {});
 }
 
 // ───────── Pinterest ─────────
@@ -133,7 +160,8 @@ export default [
   { name: 'vimeo', cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Vimeo', run: (c) => viaYtdlp(c, 'Vimeo', /vimeo\.com/i) },
   { name: 'play', aliases: ['musica', 'song', 'ytmp3', 'yta'], cat: 'descargas', usage: '<canción o enlace>', desc: 'Música de YouTube: título, duración y enlace', run: (c) => youtube(c, 'audio') },
   { name: 'play2', aliases: ['video', 'ytmp4', 'ytv'], cat: 'descargas', usage: '<video o enlace>', desc: 'Video de YouTube con su información', run: (c) => youtube(c, 'video') },
-  { name: 'tiktok', aliases: ['tt', 'ttdl'], cat: 'descargas', usage: '<enlace o búsqueda>', desc: 'Descarga un TikTok sin marca de agua', run: tiktok },
+  { name: 'tiktok', aliases: ['tt', 'ttdl'], cat: 'descargas', usage: '<enlace o búsqueda>', desc: 'Manda el video de TikTok (sin marca de agua)', run: tiktok },
+  { name: 'tiktoksearch', aliases: ['ttsearch', 'buscartt'], cat: 'descargas', usage: '<búsqueda> [1-5]', desc: 'Busca y manda varios videos de TikTok', run: tiktoksearch },
   { name: 'instagram', aliases: ['ig', 'insta'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Instagram', run: (c) => viaYtdlp(c, 'Instagram', /instagram\.com/i) },
   { name: 'facebook', aliases: ['fb'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Facebook', run: (c) => viaYtdlp(c, 'Facebook', /facebook\.com|fb\.watch/i) },
   { name: 'pinterest', aliases: ['pin', 'imagenes'], cat: 'descargas', usage: '<búsqueda> [1-16]', desc: 'Álbum de hasta 16 imágenes de Pinterest', run: pinterest },
