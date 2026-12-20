@@ -42,6 +42,21 @@ const mutedOf = (chat) => ((db.chats.data.groups[chat] ||= {}).muted ||= {});
 
 export default [
   {
+    name: 'bot', aliases: ['botonoff'], cat: 'grupos', usage: 'on | off', desc: 'Activa o pausa el bot en este grupo', group: true,
+    run: async (ctx) => {
+      const isLinked = ctx.fromMe || num(ctx.sender) === String(ctx.rt.rec.number || '');
+      if (!isLinked && !(await ctx.isAdmin())) throw new CmdError('Solo un admin o el número del bot puede hacer eso.', 'BOT');
+      const v = (ctx.args[0] || '').toLowerCase();
+      if (!['on', 'off'].includes(v)) throw usageErr('Usa on u off.');
+      (db.chats.data.groups[ctx.chat] ||= {}).botOff = v === 'off';
+      db.chats.save();
+      const name = ctx.rt.rec.name || 'Bot';
+      await ctx.send({ text: v === 'off'
+        ? `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot desactivado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} está en pausa`
+        : `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot activado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} volvió al trabajo` }, { quoted: ctx.m });
+    },
+  },
+  {
     name: 'mute', aliases: ['silenciar'], cat: 'grupos', usage: '@usuario [minutos]', desc: 'Silencia a un miembro (se borran sus mensajes)', group: true, admin: true, botAdmin: true,
     run: async (ctx) => {
       const t = ctx.target();

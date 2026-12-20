@@ -88,7 +88,7 @@ async function onMessage(rt, m, type) {
     const last = rt.autoAt?.get(chat) || 0;
     if (Date.now() - last > 2500) {
       (rt.autoAt ||= new Map()).set(chat, Date.now());
-      parsed = { used: '', name: 'ellen', argText: (text || '').trim(), noPrefix: true };
+      parsed = { used: '', name: 'ellen', argText: (text || '').trim(), noPrefix: true, auto: true };
       cmd = registry.byName.get('ellen');
     }
   }
@@ -165,6 +165,12 @@ async function onMessage(rt, m, type) {
     if (gc.onlyAdmin === true && !ownerLike && cmd.name !== 'onlyadmin') {
       const who = findParticipant(await getMeta(sock, chat), senderIds);
       if (!isAdminP(who)) return; // en modo solo admins, los demás no reciben respuesta
+    }
+    if (gc.botOff && cmd.name !== 'bot') {
+      if (parsed.auto) return; // la respuesta automática de Ellen se queda callada
+      const name = rt.rec.name || 'Bot';
+      await send(rt, chat, { text: `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot desactivado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} está en pausa` }, { quoted: m }).catch(() => {});
+      return;
     }
     const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false);
     if (off(cmd.cat)) {
