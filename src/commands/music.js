@@ -28,18 +28,26 @@ async function sendTrack(ctx, { title, artist, album, duration, link, source, im
 
 export default [
   {
-    name: 'snap', aliases: ['snapmusica', 'snapaudio'], cat: 'descargas', usage: '<enlace o nombre de la canción>', desc: 'Descarga música de cualquier sitio o búsqueda',
+    name: 'snap', aliases: ['snapmusica', 'snapaudio'], cat: 'descargas', usage: '<enlace o nombre de la canción>', desc: 'Música de cualquier sitio, con portada',
     run: async (ctx) => {
       const raw = (ctx.text || ctx.quoted?.text || '').trim();
       if (!raw) throw usageErr('Pega un enlace o escribe el nombre de la canción.');
       const link = raw.match(/https?:\/\/\S+/i)?.[0];
-      const v = link ? { url: link, title: raw, duration: '' } : await fromYouTube(`${raw} audio`);
-      const card = ctx.card({ title: 'Snap música', rows: [['Búsqueda', clip(raw, 60)], ['Enlace', v.url]], foot: false }).catch(() => {});
-      const { file, meta } = await ytdlp(v.url, 'audio');
+      let file; let meta;
+      if (link) {
+        ({ file, meta } = await ytdlp(link, 'audio'));
+      } else {
+        // búsqueda en SoundCloud (sin el bloqueo de YouTube); si no hay resultados, prueba YouTube
+        try { ({ file, meta } = await ytdlp(`scsearch1:${raw}`, 'audio')); }
+        catch { ({ file, meta } = await ytdlp(`ytsearch1:${raw}`, 'audio')); }
+      }
       try {
-        await card;
-        const name = (meta.title || v.title || 'audio').slice(0, 80);
-        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${name}.m4a` }, { quoted: ctx.m });
+        const rows = [['Título', clip(meta.title || raw, 70)]];
+        if (meta.uploader) rows.push(['Autor', clip(meta.uploader, 50)]);
+        if (meta.duration) rows.push(['Duración', meta.duration]);
+        rows.push(['Enlace', link || raw]);
+        await ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false });
+        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m });
       } finally { rm(file); }
     },
   },

@@ -31,7 +31,7 @@ export async function ytdlp(url, kind) {
     ? 'ba[ext=m4a]/ba/b'
     : '18/b[height<=480][ext=mp4]/b[height<=720][ext=mp4]/b[ext=mp4]/b';
   const args = ['--no-playlist', '--no-warnings', '--no-progress', '-q', '--socket-timeout', '15',
-    '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s', '--no-simulate',
+    '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s@@%(thumbnail)s', '--no-simulate',
     '--max-filesize', `${cfg.maxFileMB}M`, '--concurrent-fragments', '4', '-f', fmt, '-o', out];
   if (cfg.ytdlpCookies) args.push('--cookies', cfg.ytdlpCookies);
   args.push(url);
@@ -51,9 +51,9 @@ export async function ytdlp(url, kind) {
     rm(file); file = conv;
   }
   const line = stdout.split('\n').find((l) => l.startsWith('@@')) || '';
-  const [, title, duration, uploader] = line.split('@@');
+  const [, title, duration, uploader, thumb] = line.split('@@');
   const clean = (v) => (v && v !== 'NA' ? v : '');
-  return { file, meta: { title: clean(title), duration: clean(duration), uploader: clean(uploader) } };
+  return { file, meta: { title: clean(title), duration: clean(duration), uploader: clean(uploader), thumb: clean(thumb) } };
 }
 
 // ───────── Stickers ─────────
