@@ -22,7 +22,8 @@ export default [
         rows: [['Nombre', g.subject], ['Creador', owner ? `@${num(owner)}` : '—'], ['Miembros', g.participants.length], ['Admins', admins],
           ['Chat', g.announce ? 'solo admins' : 'abierto'], ['Bot primario', prim], ['Solo admins', on(st.onlyAdmin)],
           ['Economía', st.economy === false ? '✘ Desactivada' : '✓ Activada'], ['Gacha', st.gacha === false ? '✘ Desactivado' : '✓ Activado'],
-          ['Antilink', on(st.antilink)], ['Bienvenida', on(st.welcome)]],
+          ['Antilink', on(st.antilink)], ['Bienvenida', on(st.welcome)], ['Despedida', on(st.bye)],
+          ['Alertas', `${Object.values(st.warns || {}).reduce((a, w) => a + (w.n || 0), 0)} advertencias · ${Object.values(st.muted || {}).filter((e) => !e || e > Date.now()).length} silenciados`]],
       });
     },
   },

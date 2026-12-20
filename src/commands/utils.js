@@ -85,14 +85,30 @@ export default [
     },
   },
   {
-    name: 'tts', aliases: ['voz', 'hablar'], cat: 'utils', usage: '[es|en|ja...] <texto>', desc: 'Convierte texto en nota de voz',
+    name: 'voz', aliases: ['tts', 'hablar'], cat: 'utils', usage: '[idioma] <texto>', desc: 'Convierte texto en nota de voz (idioma opcional: es, en, ja...)',
     run: async (ctx) => {
-      let lang = 'es'; let t = ctx.text || ctx.quoted?.text || '';
-      if (ctx.args.length > 1 && /^[a-z]{2}(-[A-Z]{2})?$/.test(ctx.args[0])) { lang = ctx.args[0]; t = ctx.args.slice(1).join(' '); }
-      if (!t) throw usageErr('Escribe el texto a decir.');
-      if (t.length > 190) throw new CmdError('Máximo 190 caracteres.');
-      const buf = await getBuf(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(t)}`);
-      await ctx.send({ audio: buf, mimetype: 'audio/mpeg', ptt: true });
+      let lang = 'es'; let t = (ctx.text || ctx.quoted?.text || '').trim();
+      const first = t.split(/\s+/)[0];
+      if (/^[a-z]{2}(-[A-Za-z]{2})?$/.test(first) && t.length > first.length) { lang = first; t = t.slice(first.length).trim(); }
+      if (!t) throw usageErr('Escribe el texto. Ej: .voz hola cómo estás');
+      if (t.length > 1500) throw new CmdError('Máximo 1500 caracteres.', 'VOZ');
+      // partir en trozos de hasta 180 caracteres, sin cortar palabras
+      const parts = []; let cur = '';
+      for (const w of t.split(/\s+/)) { if ((cur + ' ' + w).trim().length > 180) { parts.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+      if (cur) parts.push(cur);
+      const { getBuf } = await import('../lib/http.js');
+      const { ffmpeg, tmpFile, rm } = await import('../lib/media.js');
+      const fs = (await import('node:fs')).default;
+      const files = await Promise.all(parts.map(async (p) => {
+        const buf = await getBuf(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(p)}`, { timeout: 20000 });
+        const f = tmpFile('mp3'); fs.writeFileSync(f, buf); return f;
+      }));
+      const list = tmpFile('txt'); const out = tmpFile('ogg');
+      fs.writeFileSync(list, files.map((f) => `file '${f}'`).join('\n'));
+      try {
+        await ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c:a', 'libopus', '-b:a', '48k', '-ac', '1', '-ar', '48000', out]);
+        await ctx.send({ audio: fs.readFileSync(out), mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: ctx.m });
+      } finally { rm(list, out, ...files); }
     },
   },
 ];
