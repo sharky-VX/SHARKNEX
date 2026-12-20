@@ -23,7 +23,24 @@ async function manage(ctx, action, title, doneText) {
 
 const warnsOf = (chat) => (db.chats.data.groups[chat] ||= {}).warns ||= {};
 
+// Interruptor de grupo: on/off y guarda el valor en el grupo
+const switchFor = (name, label, key, desc, invert = false) => ({
+  name, cat: 'grupos', usage: 'on | off', desc, group: true, admin: true,
+  run: async (ctx) => {
+    const v = (ctx.args[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(v)) throw usageErr(`Usa on u off.`);
+    const on = v === 'on';
+    // onlyAdmin: true = activado; economy/gacha: false = desactivado
+    (db.chats.data.groups[ctx.chat] ||= {})[key] = invert ? !on : on;
+    db.chats.save();
+    await ctx.card({ title: label, rows: [['Estado', on ? '✓ Activado' : '✘ Desactivado']] });
+  },
+});
+
 export default [
+  switchFor('onlyadmin', 'Solo admins', 'onlyAdmin', 'Solo los admins pueden usar los comandos del bot en el grupo'),
+  switchFor('economia', 'Economía', 'economy', 'Activa o desactiva los comandos de economía en el grupo', true),
+  switchFor('gacha', 'Gacha', 'gacha', 'Activa o desactiva los comandos de gacha en el grupo', true),
   {
     name: 'miembros', aliases: ['members', 'cuantos'], cat: 'grupos', usage: '', desc: 'Cuántas personas hay en el grupo', group: true,
     run: async (ctx) => {

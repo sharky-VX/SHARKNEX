@@ -16,11 +16,13 @@ export default [
       const admins = g.participants.filter((p) => p.admin).length;
       const st = db.chats.data.groups[ctx.chat] || {};
       const on = (v) => (v ? '✓ Activado' : '✘ Desactivado');
-      let pic; try { pic = await ctx.sock.profilePictureUrl(ctx.chat, 'image'); } catch { /* sin foto */ }
+      const prim = st.primary ? (db.bots.data.list[st.primary]?.name || '—') : 'ninguno';
       await ctx.card({
-        title: 'Panel del grupo', image: pic ? { url: pic } : undefined, mentions: owner ? [owner] : [],
+        title: 'Panel del grupo', mentions: owner ? [owner] : [],
         rows: [['Nombre', g.subject], ['Creador', owner ? `@${num(owner)}` : '—'], ['Miembros', g.participants.length], ['Admins', admins],
-          ['Chat', g.announce ? 'solo admins' : 'abierto'], ['Antilink', on(st.antilink)], ['Bienvenida', on(st.welcome)]],
+          ['Chat', g.announce ? 'solo admins' : 'abierto'], ['Bot primario', prim], ['Solo admins', on(st.onlyAdmin)],
+          ['Economía', st.economy === false ? '✘ Desactivada' : '✓ Activada'], ['Gacha', st.gacha === false ? '✘ Desactivado' : '✓ Activado'],
+          ['Antilink', on(st.antilink)], ['Bienvenida', on(st.welcome)]],
       });
     },
   },

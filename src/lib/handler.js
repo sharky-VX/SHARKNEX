@@ -150,6 +150,19 @@ async function onMessage(rt, m, type) {
     target() { return mentioned[0] || quoted?.sender || null; },
   };
 
+  if (isGroup) {
+    const gc = db.chats.data.groups[chat] || {};
+    const ownerLike = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
+    if (gc.onlyAdmin === true && !ownerLike && cmd.name !== 'onlyadmin') {
+      const who = findParticipant(await getMeta(sock, chat), senderIds);
+      if (!isAdminP(who)) return; // en modo solo admins, los demás no reciben respuesta
+    }
+    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false);
+    if (off(cmd.cat)) {
+      await send(rt, chat, { text: buildCard({ title: cmd.cat === 'gacha' ? 'Gacha' : 'Economía', body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmd.cat === 'gacha' ? 'gacha' : 'economia'} on` }) }, { quoted: m }).catch(() => {});
+      return;
+    }
+  }
   const timer = setTimeout(() => react('⌛'), 700);
   try {
     if (rec.mode === 'private' && !isOwner && !['menu'].includes(cmd.name)) throw new CmdError('Este bot está en modo privado.', 'PRIVADO');
