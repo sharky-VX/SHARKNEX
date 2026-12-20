@@ -28,6 +28,22 @@ async function sendTrack(ctx, { title, artist, album, duration, link, source, im
 
 export default [
   {
+    name: 'snap', aliases: ['snapmusica', 'snapaudio'], cat: 'descargas', usage: '<enlace o nombre de la canción>', desc: 'Descarga música de cualquier sitio o búsqueda',
+    run: async (ctx) => {
+      const raw = (ctx.text || ctx.quoted?.text || '').trim();
+      if (!raw) throw usageErr('Pega un enlace o escribe el nombre de la canción.');
+      const link = raw.match(/https?:\/\/\S+/i)?.[0];
+      const v = link ? { url: link, title: raw, duration: '' } : await fromYouTube(`${raw} audio`);
+      const card = ctx.card({ title: 'Snap música', rows: [['Búsqueda', clip(raw, 60)], ['Enlace', v.url]], foot: false }).catch(() => {});
+      const { file, meta } = await ytdlp(v.url, 'audio');
+      try {
+        await card;
+        const name = (meta.title || v.title || 'audio').slice(0, 80);
+        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${name}.m4a` }, { quoted: ctx.m });
+      } finally { rm(file); }
+    },
+  },
+  {
     name: 'spotify', aliases: ['sp', 'spot'], cat: 'descargas', usage: '<enlace de Spotify o nombre>', desc: 'Canción de Spotify (audio desde YouTube)',
     run: async (ctx) => {
       const raw = ctx.text || ctx.quoted?.text || '';
@@ -50,7 +66,7 @@ export default [
     },
   },
   {
-    name: 'apple', aliases: ['am', 'applemusic'], cat: 'descargas', usage: '<enlace de Apple Music o nombre>', desc: 'Vista previa de 30 s de Apple Music con su ficha',
+    name: 'apple', aliases: ['am', 'applemusic'], cat: 'descargas', usage: '<enlace de Apple Music o nombre>', desc: 'Canción completa con la ficha de Apple Music',
     run: async (ctx) => {
       const raw = ctx.text || ctx.quoted?.text || '';
       if (!raw) throw usageErr('Pega un enlace de Apple Music o escribe el nombre de la canción.');
@@ -61,12 +77,25 @@ export default [
       const t = j?.results?.find((r) => r.previewUrl) || j?.results?.[0];
       if (!t) throw new CmdError('No encontré esa canción en Apple Music.', 'APPLE');
       const image = t.artworkUrl100?.replace('100x100', '600x600');
-      await sendTrack(ctx, { title: t.trackName, artist: t.artistName, album: t.collectionName, duration: t.trackTimeMillis ? `${Math.round(t.trackTimeMillis / 60000)} min` : '', link: t.trackViewUrl, source: 'Apple Music', image });
-      if (t.previewUrl) await ctx.send({ audio: { url: t.previewUrl }, mimetype: 'audio/mp4', fileName: `${t.trackName}.m4a` }, { quoted: ctx.m });
+      const name = `${t.artistName} ${t.trackName}`;
+      // canción completa: se busca en YouTube con la ficha de Apple Music
+      let v = null;
+      try { v = await fromYouTube(`${name} audio`); } catch { v = null; }
+      if (!v) {
+        await sendTrack(ctx, { title: t.trackName, artist: t.artistName, album: t.collectionName, duration: t.trackTimeMillis ? `${Math.round(t.trackTimeMillis / 60000)} min` : '', link: t.trackViewUrl, source: 'Apple Music', image });
+        if (t.previewUrl) await ctx.send({ audio: { url: t.previewUrl }, mimetype: 'audio/mp4', fileName: `${t.trackName}.m4a` }, { quoted: ctx.m });
+        return;
+      }
+      const card = sendTrack(ctx, { title: t.trackName, artist: t.artistName, album: t.collectionName, duration: v.duration, link: t.trackViewUrl, source: 'Apple Music', image });
+      const { file } = await ytdlp(v.url, 'audio');
+      try {
+        await card;
+        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${name}.m4a` }, { quoted: ctx.m });
+      } finally { rm(file); }
     },
   },
   {
-    name: 'snap2', aliases: ['snaptube', 'snap'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga video de cualquier sitio compatible',
+    name: 'snap2', aliases: ['snaptube', 'snapvideo'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga video de cualquier sitio compatible',
     run: async (ctx) => {
       const u = (ctx.text || ctx.quoted?.text || '').match(/https?:\/\/\S+/i)?.[0];
       if (!u) throw usageErr('Pásame el enlace del video.');
