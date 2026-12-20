@@ -49,7 +49,7 @@ const limited = (ip) => { const n = (tries.get(ip) || []).filter((t) => Date.now
 
 // ───── helpers ─────
 const send = (res, code, obj, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(obj)); };
-const pub = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, created: u.created, theme: u.theme || {}, bg: u.bg ? `/uploads/${u.bg}` : null });
+const pub = (u) => ({ id: u.id, username: u.username, name: u.name, email: u.email || '', picture: u.picture || '', role: u.role, created: u.created, theme: u.theme || {}, bg: u.bg ? `/uploads/${u.bg}` : null });
 const body = (req) => new Promise((ok, no) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > 9e6) { no(new Error('Archivo muy grande')); req.destroy(); } else c.push(d); }); req.on('end', () => { try { ok(c.length ? JSON.parse(Buffer.concat(c)) : {}); } catch { no(new Error('JSON inválido')); } }); });
 const canSee = (u, b) => u.role === 'admin' || b.owner === u.id;
 function saveImage(dataUrl, prev) {
@@ -83,6 +83,29 @@ route('POST', '/api/auth/login', async (c) => {
   if (limited(c.ip)) throw new Error('Demasiados intentos. Espera unos minutos.');
   const u = Object.values(users()).find((x) => x.username === String(c.body.username || '').trim().toLowerCase());
   if (!u || !(await check(String(c.body.password || ''), u.pass))) { tries.get(c.ip).push(Date.now()); throw new Error('Usuario o contraseña incorrectos.'); }
+  return [200, { user: pub(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
+}, false);
+route('GET', '/api/config', () => ({ googleClientId: cfg.googleClientId, registration: db.meta.data.registration }), false);
+route('POST', '/api/auth/google', async (c) => {
+  if (!cfg.googleClientId) throw new Error('El inicio con Google no está configurado en el servidor.');
+  const cred = String(c.body.credential || '');
+  if (cred.length < 50) throw new Error('Credencial de Google no válida.');
+  const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cred)}`, { signal: AbortSignal.timeout(10000) });
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || t.aud !== cfg.googleClientId || String(t.email_verified) !== 'true' || !t.email) throw new Error('No pude verificar tu cuenta de Google.');
+  const email = String(t.email).toLowerCase();
+  let u = Object.values(users()).find((x) => x.email === email);
+  if (!u) {
+    if (!db.meta.data.registration && email !== cfg.adminEmail) throw new Error('El registro está cerrado.');
+    let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16) || 'user';
+    let un = base; let n = 1;
+    while (Object.values(users()).some((x) => x.username === un)) un = `${base}${n++}`;
+    u = { id: crypto.randomBytes(6).toString('hex'), username: un, name: String(t.name || un).slice(0, 24), email, picture: t.picture || '', pass: await hash(crypto.randomBytes(12).toString('hex')), role: 'user', ver: 1, created: Date.now(), theme: {} };
+    users()[u.id] = u;
+  }
+  if (email === cfg.adminEmail) u.role = 'admin';
+  u.picture = t.picture || u.picture || '';
+  db.users.save();
   return [200, { user: pub(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
 }, false);
 route('POST', '/api/auth/logout', async (c) => [200, { ok: true }, { 'set-cookie': 'sx=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' }], false);
@@ -153,7 +176,8 @@ route('POST', '/api/ai', async (c) => {
   if (!text) throw new Error('Escribe un mensaje.');
   const { gemini } = await import('../lib/gemini.js');
   const { ellenPrompt } = await import('../lib/ellen.js');
-  const out = await gemini({ system: ellenPrompt({ userName: c.user.name, where: 'la web del panel', owner: c.user.role === 'admin' }), text, maxTokens: 400 });
+  const hist = (Array.isArray(c.body.history) ? c.body.history : []).slice(-8).map((h) => ({ role: h.r === 'u' ? 'user' : 'model', parts: [{ text: String(h.t || '').slice(0, 800) }] }));
+  const out = await gemini({ system: ellenPrompt({ userName: c.user.name, where: 'la web del panel', owner: c.user.role === 'admin' }), history: hist, text, maxTokens: 400 });
   return { reply: out };
 });
 route('PATCH', '/api/admin/settings', (c) => { db.meta.data.registration = !!c.body.registration; db.meta.save(); return { registration: db.meta.data.registration }; }, true, true);
@@ -180,7 +204,7 @@ export function startWeb() {
     const url = new URL(req.url, 'http://x'); const p = url.pathname;
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'same-origin');
-    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'");
     try {
       if (p.startsWith('/api/')) {
         const r = R.find((x) => x.m === req.method && x.re.test(p));

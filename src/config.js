@@ -27,6 +27,8 @@ export const cfg = {
   publicUrl: (e.PUBLIC_URL || '').replace(/\/$/, ''),
   adminUser: (e.ADMIN_USER || 'sharky').toLowerCase(),
   adminPass: e.ADMIN_PASS || '',
+  googleClientId: e.GOOGLE_CLIENT_ID || '',
+  adminEmail: (e.ADMIN_EMAIL || '').toLowerCase(),
 
   brand: 'SHARKNEX',
   persona: 'Ellen Joe',

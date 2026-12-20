@@ -1,6 +1,6 @@
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const IC = { home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', bots: '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01"/>', bot: '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>' };
+const IC = { spark: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>', home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', bots: '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01"/>', bot: '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>' };
 const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const S = { me: null, timer: null };
 
@@ -26,10 +26,10 @@ function applyTheme() {
   if (u.bg) document.body.style.setProperty('--bgimg', `url(${u.bg})`);
   S.brand = t.appName || 'SHARKNEX';
 }
-const brandHtml = () => { const n = S.brand; const k = Math.ceil(n.length / 2); return `<span class="brandbox"><img class="logo" src="/logo.svg" alt=""><span class="brand">${esc(n.slice(0, k))}<em>${esc(n.slice(k))}</em></span></span>`; };
+const brandHtml = () => { const n = S.brand; const k = Math.ceil(n.length / 2); return `<span class="brandbox"><img class="logo" src="/logo.webp" alt="" width="46" height="46"><span class="brand">${esc(n.slice(0, k))}<em>${esc(n.slice(k))}</em></span></span>`; };
 
-const NAV = [['inicio', 'Inicio', 'home'], ['vincular', 'Vincular', 'link'], ['subbots', 'Sub bots', 'bots'], ['bot', 'Tu bot', 'bot']];
-const MORE = [['ia', 'Hablar con IA', 'bot'], ['ellen', 'Prompt de Ellen', 'cog'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
+const NAV = [['inicio', 'Inicio', 'home'], ['ellen', 'Ellen', 'spark'], ['subbots', 'Sub bots', 'bots'], ['bot', 'Tu bot', 'bot']];
+const MORE = [['vincular', 'Vincular', 'link'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
 function nav(cur) {
   const a = (l, x) => l.map(([k, t, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}">${ico(i)}${t}</a>`).join('');
   $('side').innerHTML = `${brandHtml()}${a(NAV)}${a(MORE)}`;
@@ -39,30 +39,37 @@ function nav(cur) {
 const V = {};
 V.inicio = async () => {
   const o = await api('/overview'); const m = o.main; const on = m?.status === 'online';
-  return `<section class="hero card hi cut"><img src="/banner.jpg" alt=""><div>${m ? pill(m) : ''}<h1>${on ? 'Ellen Joe está de guardia' : 'El bot principal está descansando'}</h1><p class="mu">Bot de WhatsApp con IA, descargas, stickers, economía, gacha y anime.</p><a class="btn cut mt" href="#/vincular">Vincular un número</a></div></section>
-  <div class="grid g3 mt"><div class="card cut stat"><b>${o.online}</b><span>Bots en línea</span></div><div class="card cut stat"><b>${o.subs}/${o.maxSub}</b><span>Sub bots del servidor</span></div><div class="card cut stat"><b>${o.mine}</b><span>Tus sub bots</span></div><div class="card cut stat"><b>${o.commands}</b><span>Comandos</span></div></div>
-  <div class="card cut mt"><h3>Cómo empezar</h3><div class="step"><b>1</b><span>Ve a Vincular, escribe tu número y copia el código <b class="fd">${esc(S.me.pairing)}</b>.</span></div><div class="step"><b>2</b><span>En WhatsApp abre Dispositivos vinculados, elige vincular con número de teléfono y pega el código.</span></div><div class="step"><b>3</b><span>En Tu bot cambia el banner, el nombre y el prefijo. Luego escribe <b>menu</b> en cualquier chat.</span></div></div>`;
+  const who = (S.me.user.name || '').split(' ')[0];
+  return `<section class="hero card hi"><img class="hl" src="/logo.webp" alt="" width="300" height="300"><div>${m ? pill(m) : ''}<h1 class="glow">Hola, ${esc(who)}</h1><p class="mu">${on ? 'Ellen Joe está de guardia.' : 'Vincula tu número y pon a trabajar a tu bot.'}</p><div class="row mt"><a class="btn" href="#/vincular">Vincular un número</a><a class="btn ghost" href="#/ellen">Hablar con Ellen</a></div></div></section>
+  <div class="grid g3 mt"><div class="card stat"><b>${o.online}</b><span>Bots en línea</span></div><div class="card stat"><b>${o.subs}</b><span>${S.me.user.role === 'admin' ? `Sub bots (máx. ${o.maxSub})` : 'Tus sub bots'}</span></div><div class="card stat"><b>${o.mine}</b><span>Tus bots</span></div><div class="card stat"><b>${o.commands}</b><span>Comandos</span></div></div>
+  <div class="card mt"><h3>Cómo empezar</h3><div class="step"><b>1</b><span>Entra a <a href="#/vincular">Vincular</a>, escribe tu número y copia el código <b class="fd">${esc(S.me.pairing)}</b>.</span></div><div class="step"><b>2</b><span>En WhatsApp abre Dispositivos vinculados, vincular con número de teléfono y pega el código.</span></div><div class="step"><b>3</b><span>En <a href="#/bot">Tu bot</a> cambia el banner, el nombre y el prefijo. Luego escribe <b>.menu</b> en cualquier chat.</span></div></div>`;
 };
 
-V.ia = () => `<h2 class="fd">Hablar con Ellen</h2><p class="mu sm">Conversación privada con Ellen Joe desde la web.</p>
-  <div class="card cut mt" id="chat" style="min-height:300px;max-height:60vh;overflow:auto"></div>
-  <form id="cf" class="row mt"><input id="cin" type="text" maxlength="1500" placeholder="Escribe un mensaje..." class="grow"><button class="btn cut" type="submit" id="csend">Enviar</button></form>`;
-V.ia.after = () => {
-  const box = $('chat'); const add = (who, t) => { const d = document.createElement('div'); d.className = 'mt'; d.innerHTML = `<b class="fd ${who === 'tú' ? '' : 'ok'}">${who}</b><div style="white-space:pre-wrap">${esc(t)}</div>`; box.append(d); box.scrollTop = box.scrollHeight; };
-  $('cf').onsubmit = async (ev) => {
-    ev.preventDefault(); const t = $('cin').value.trim(); if (!t) return;
-    $('cin').value = ''; add('tú', t); $('csend').disabled = true;
-    try { const r = await api('/ai', 'POST', { text: t }); add('Ellen', r.reply); } catch (e) { toast(e.message, true); }
+const chatHist = [];
+V.ellen = async () => {
+  const adm = S.me.user.role === 'admin';
+  const pr = adm ? await api('/ellen').catch(() => ({ prompt: '' })) : null;
+  return `<div class="card hi"><div class="ellen-head"><img class="avatar" src="/banner.jpg" alt="Ellen Joe" width="58" height="58"><div><h2 class="glow">Ellen Joe</h2><span class="mu sm">Asistente de IA de SHARKNEX</span></div></div>
+  <div class="chatbox mt" id="chat" aria-live="polite"></div>
+  <div class="chips mt" id="sug"><button class="chip" data-s="¿Qué puedes hacer?">¿Qué puedes hacer?</button><button class="chip" data-s="Cuéntame un chiste corto">Un chiste</button><button class="chip" data-s="Ayúdame a escribir un mensaje de bienvenida para mi grupo">Bienvenida de grupo</button></div>
+  <form id="cf" class="row mt"><input id="cin" type="text" maxlength="1500" placeholder="Escríbele a Ellen..." class="grow" autocomplete="off"><button class="btn" type="submit" id="csend">Enviar</button></form></div>
+  ${adm ? `<div class="card mt"><h3>Personalidad de Ellen (prompt)</h3><p class="mu sm">Cambia cómo habla y se comporta. Se aplica al bot de WhatsApp y a este chat.</p><textarea id="ep" rows="14" class="mt" style="width:100%;font:500 13px/1.5 ui-monospace,Menlo,monospace">${esc(pr.prompt)}</textarea><div class="row mt"><button class="btn" data-act="saveellen">Guardar prompt</button><button class="btn ghost" data-act="resetellen">Restaurar original</button></div></div>` : ''}`;
+};
+V.ellen.after = () => {
+  const box = $('chat');
+  const add = (cls, t) => { const d = document.createElement('div'); d.className = `bub ${cls}`; d.textContent = t; box.append(d); box.scrollTop = box.scrollHeight; };
+  if (!chatHist.length) add('', 'Hola. Soy Ellen. Dime qué necesitas... y que sea rápido.');
+  else chatHist.forEach((h) => add(h.r === 'u' ? 'me' : '', h.t));
+  const send = async (t) => {
+    if (!t) return;
+    $('cin').value = ''; add('me', t);
+    const typ = document.createElement('div'); typ.className = 'bub typing'; typ.innerHTML = '<i></i><i></i><i></i>'; box.append(typ); box.scrollTop = box.scrollHeight; $('csend').disabled = true;
+    try { const r = await api('/ai', 'POST', { text: t, history: chatHist }); typ.remove(); add('', r.reply); chatHist.push({ r: 'u', t }, { r: 'm', t: r.reply }); }
+    catch (e) { typ.remove(); toast(e.message, true); }
     $('csend').disabled = false; $('cin').focus();
   };
-};
-
-V.ellen = async () => {
-  if (S.me.user.role !== 'admin') return '<h2 class="fd">Prompt de Ellen</h2><p class="mu mt">Solo el admin puede editar el prompt.</p>';
-  const { prompt } = await api('/ellen');
-  return `<h2 class="fd">Prompt de Ellen</h2><p class="mu sm">Cambia la personalidad de Ellen. Se aplica a los nuevos mensajes.</p>
-  <div class="card cut mt"><textarea id="ep" rows="18" style="width:100%;background:var(--s2);color:var(--tx);border:1px solid var(--line);padding:12px;font:500 14px/1.5 ui-monospace,Menlo,monospace">${esc(prompt)}</textarea>
-  <div class="row mt"><button class="btn cut" data-act="saveellen">Guardar prompt</button><button class="btn ghost cut" data-act="resetellen">Restaurar original</button></div></div>`;
+  $('cf').onsubmit = (ev) => { ev.preventDefault(); send($('cin').value.trim()); };
+  document.querySelectorAll('#sug .chip').forEach((c) => { c.onclick = () => send(c.dataset.s); });
 };
 
 V.mas = () => `<h2 class="fd">Más</h2><div class="grid mt">${MORE.map(([k, t, i]) => `<a class="card cut row" style="text-decoration:none;color:inherit" href="#/${k}">${ico(i)}<span class="fd">${t}</span></a>`).join('')}</div>`;
@@ -81,7 +88,7 @@ V.vincular.after = () => { const t = $('vt'); const sync = () => { $('vn').hidde
 
 V.subbots = async () => {
   const { bots } = await api('/bots'); const o = await api('/overview'); const admin = S.me.user.role === 'admin';
-  return `<div class="top"><h2 class="fd">Sub bots</h2><span class="mu sm">${o.subs}/${o.maxSub} en el servidor</span></div>
+  return `<div class="top"><h2 class="fd">Sub bots</h2><a class="btn sm" href="#/vincular">Vincular un número</a></div>
   <div class="card cut list">${bots.length ? bots.map((b) => `<div><div><b class="fd">${esc(b.name)}</b> ${pill(b)}<br><span class="mu sm">${b.number ? `+${esc(b.number)}` : 'sin número'}${admin ? ` · ${esc(b.ownerName)}` : ''} · prefijos ${esc(b.prefixes.join(' '))}</span></div>
   <div class="row"><a class="btn sm ghost" href="#/bot/${b.id}">Personalizar</a>${b.linked ? `<button class="btn sm ghost" data-act="restart" data-id="${b.id}">Reiniciar</button>` : `<a class="btn sm" href="#/vincular">Vincular</a>`}${b.type === 'sub' ? `<button class="btn sm danger" data-act="del" data-id="${b.id}">Eliminar</button>` : ''}</div></div>`).join('') : '<p class="mu">Aún no tienes bots. Crea uno en Vincular.</p>'}</div>`;
 };

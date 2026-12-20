@@ -1,30 +1,44 @@
 const $ = (i) => document.getElementById(i);
-let reg = false;
-const mode = (r) => {
-  reg = r;
-  $('nm').hidden = !r;
-  $('tl').classList.toggle('on', !r); $('tr').classList.toggle('on', r);
-  $('go').textContent = r ? 'Crear cuenta' : 'Entrar';
-  $('p').autocomplete = r ? 'new-password' : 'current-password';
-  $('e').textContent = '';
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'No se pudo entrar.');
+  return j;
 };
-$('tl').onclick = () => mode(false);
-$('tr').onclick = () => mode(true);
-$('eye').onclick = () => { const p = $('p'); p.type = p.type === 'password' ? 'text' : 'password'; $('eye').textContent = p.type === 'password' ? 'Ver' : 'Ocultar'; };
-const pickErr = (m) => m.replace('Usuario o contraseña incorrectos.', 'Usuario o contraseña incorrectos. Revisa mayúsculas.');
+
+// Inicio de sesión con Google (Google Identity Services)
+async function initGoogle() {
+  let cfg = {};
+  try { cfg = await (await fetch('/api/config')).json(); } catch { /* sin config */ }
+  if (!cfg.googleClientId) {
+    $('gmsg').textContent = 'El inicio con Google aún no está configurado en el servidor. Usa usuario y contraseña.';
+    $('pw').open = true;
+    return;
+  }
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.defer = true;
+  s.onload = () => {
+    window.google.accounts.id.initialize({
+      client_id: cfg.googleClientId,
+      callback: async (resp) => {
+        $('gmsg').textContent = '';
+        try { await post('/api/auth/google', { credential: resp.credential }); location.href = '/'; }
+        catch (e) { $('gmsg').textContent = e.message; }
+      },
+      ux_mode: 'popup',
+    });
+    window.google.accounts.id.renderButton($('gbtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width: 280 });
+  };
+  s.onerror = () => { $('gmsg').textContent = 'No se pudo cargar Google. Revisa tu conexión.'; $('pw').open = true; };
+  document.head.append(s);
+}
+initGoogle();
+
 $('f').onsubmit = async (ev) => {
-  ev.preventDefault();
-  $('e').textContent = '';
+  ev.preventDefault(); $('e').textContent = '';
   const u = $('u').value.trim(), p = $('p').value;
   if (!u || !p) { $('e').textContent = 'Escribe usuario y contraseña.'; return; }
   $('go').disabled = true; $('go').textContent = 'Un momento...';
-  try {
-    const r = await fetch(`/api/auth/${reg ? 'register' : 'login'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: p, name: $('name').value }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'No se pudo entrar.');
-    location.href = '/';
-  } catch (e) {
-    $('e').textContent = pickErr(e.message);
-    $('go').disabled = false; $('go').textContent = reg ? 'Crear cuenta' : 'Entrar';
-  }
+  try { await post('/api/auth/login', { username: u, password: p }); location.href = '/'; }
+  catch (e) { $('e').textContent = e.message; $('go').disabled = false; $('go').textContent = 'Entrar'; }
 };
