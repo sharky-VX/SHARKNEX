@@ -1,0 +1,84 @@
+import fs from 'node:fs';
+import yts from 'yt-search';
+import { getJson, getText } from '../lib/http.js';
+import { usageErr, CmdError } from '../lib/errors.js';
+import { ytdlp, rm } from '../lib/media.js';
+import { cfg } from '../config.js';
+import { clip } from '../lib/fmt.js';
+
+const SPOT = /open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/i;
+const APPLE = /music\.apple\.com\/[a-z]{2}\/album\/[^/]+\/\d+\?i=(\d+)|music\.apple\.com\/[a-z]{2}\/song\/[^/]+\/(\d+)/i;
+
+// Búsqueda en paralelo de la letra/metadata y la canción en YouTube
+async function fromYouTube(query) {
+  const r = await yts(query);
+  const v = r.videos?.[0];
+  if (!v) throw new CmdError('No encontré esa canción.', 'MUSICA');
+  return { url: v.url, title: v.title, seconds: v.seconds, duration: v.timestamp, author: v.author?.name || '—' };
+}
+
+async function sendTrack(ctx, { title, artist, album, duration, link, source, image }) {
+  const rows = [['Título', clip(title, 70)]];
+  if (artist) rows.push(['Artista', clip(artist, 50)]);
+  if (album) rows.push(['Álbum', clip(album, 50)]);
+  if (duration) rows.push(['Duración', duration]);
+  rows.push(['Fuente', source], ['Enlace', link]);
+  return ctx.card({ title: source, rows, image: image ? { url: image } : undefined, foot: false });
+}
+
+export default [
+  {
+    name: 'spotify', aliases: ['sp', 'spot'], cat: 'descargas', usage: '<enlace de Spotify o nombre>', desc: 'Canción de Spotify (audio desde YouTube)',
+    run: async (ctx) => {
+      const raw = ctx.text || ctx.quoted?.text || '';
+      if (!raw) throw usageErr('Pega un enlace de Spotify o escribe el nombre de la canción.');
+      let name = raw; let link = raw;
+      const m = raw.match(SPOT);
+      if (m) {
+        // título de la canción desde la ficha pública de Spotify (oEmbed)
+        const o = await getJson(`https://open.spotify.com/oembed?url=${encodeURIComponent(`https://open.spotify.com/track/${m[1]}`)}`, { timeout: 10000 }).catch(() => null);
+        name = o?.title || name;
+        link = `https://open.spotify.com/track/${m[1]}`;
+      }
+      const v = await fromYouTube(`${name} audio`);
+      const card = sendTrack(ctx, { title: name, duration: v.duration, link, source: 'Spotify', image: null });
+      const { file, meta } = await ytdlp(v.url, 'audio');
+      try {
+        await card;
+        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${name}.m4a` }, { quoted: ctx.m });
+      } finally { rm(file); }
+    },
+  },
+  {
+    name: 'apple', aliases: ['am', 'applemusic'], cat: 'descargas', usage: '<enlace de Apple Music o nombre>', desc: 'Vista previa de 30 s de Apple Music con su ficha',
+    run: async (ctx) => {
+      const raw = ctx.text || ctx.quoted?.text || '';
+      if (!raw) throw usageErr('Pega un enlace de Apple Music o escribe el nombre de la canción.');
+      const id = raw.match(APPLE)?.[1] || raw.match(APPLE)?.[2];
+      const j = id
+        ? await getJson(`https://itunes.apple.com/lookup?id=${id}&country=us`, { timeout: 10000 }).catch(() => null)
+        : await getJson(`https://itunes.apple.com/search?term=${encodeURIComponent(raw)}&entity=song&limit=1&country=us`, { timeout: 10000 }).catch(() => null);
+      const t = j?.results?.find((r) => r.previewUrl) || j?.results?.[0];
+      if (!t) throw new CmdError('No encontré esa canción en Apple Music.', 'APPLE');
+      const image = t.artworkUrl100?.replace('100x100', '600x600');
+      await sendTrack(ctx, { title: t.trackName, artist: t.artistName, album: t.collectionName, duration: t.trackTimeMillis ? `${Math.round(t.trackTimeMillis / 60000)} min` : '', link: t.trackViewUrl, source: 'Apple Music', image });
+      if (t.previewUrl) await ctx.send({ audio: { url: t.previewUrl }, mimetype: 'audio/mp4', fileName: `${t.trackName}.m4a` }, { quoted: ctx.m });
+    },
+  },
+  {
+    name: 'snap2', aliases: ['snaptube', 'snap'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga video de cualquier sitio compatible',
+    run: async (ctx) => {
+      const u = (ctx.text || ctx.quoted?.text || '').match(/https?:\/\/\S+/i)?.[0];
+      if (!u) throw usageErr('Pásame el enlace del video.');
+      const { file, meta } = await ytdlp(u, 'video');
+      try {
+        if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El video pesa demasiado para WhatsApp.', 'SNAP');
+        const rows = [['Título', clip(meta.title || 'Video', 70)]];
+        if (meta.uploader) rows.push(['Autor', meta.uploader]);
+        if (meta.duration) rows.push(['Duración', meta.duration]);
+        rows.push(['Enlace', u]);
+        await ctx.card({ title: 'Snap', rows, video: { url: file } });
+      } finally { rm(file); }
+    },
+  },
+];
