@@ -12,7 +12,7 @@ fill().catch(() => {});
 
 export default [
   {
-    name: 'roll', aliases: ['rw', 'tirar', 'gacha'], cat: 'gacha', usage: '', desc: 'Invoca un personaje al azar (cada 90 s)',
+    name: 'roll', aliases: ['rw', 'tirar'], cat: 'gacha', usage: '', desc: 'Invoca un personaje al azar (cada 90 s)',
     run: async (ctx) => {
       const g = G(ctx.uid); cooldown(g.lastRoll, 90e3);
       const c = await take(new Set(Object.keys(db.gacha.data.claimed)));
