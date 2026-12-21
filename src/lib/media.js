@@ -30,7 +30,7 @@ export async function ytdlp(url, kind) {
   const fmt = kind === 'audio'
     ? 'ba[ext=m4a]/ba/b'
     : '18/b[height<=480][ext=mp4]/b[height<=720][ext=mp4]/b[ext=mp4]/b';
-  const args = ['--no-playlist', '--no-warnings', '--no-progress', '-q', '--socket-timeout', '15',
+  const args = ['--js-runtimes', 'node', '--no-playlist', '--no-warnings', '--no-progress', '-q', '--socket-timeout', '15',
     '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s@@%(thumbnail)s', '--no-simulate',
     '--max-filesize', `${cfg.maxFileMB}M`, '--concurrent-fragments', '4', '-f', fmt, '-o', out];
   if (cfg.ytdlpCookies) args.push('--cookies', cfg.ytdlpCookies);
