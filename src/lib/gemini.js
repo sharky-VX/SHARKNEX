@@ -35,7 +35,7 @@ async function call(model, variant, body, key = cfg.geminiKey) {
   return { res, data };
 }
 
-export async function gemini({ system, history = [], text, image, maxTokens = 500 }) {
+export async function gemini({ system, history = [], text, image, images = [], maxTokens = 500, key, models }) {
   const apiKey = key || cfg.geminiKey;
   if (!apiKey) throw new CmdError('Falta GEMINI_API_KEY en el archivo .env del servidor.', 'IA');
   const parts = [{ text }];
