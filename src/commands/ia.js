@@ -92,12 +92,12 @@ export default [
       await plain(ctx, out);
       // stickers: si lo piden, o de vez en cuando como reacción
       if (!image && (wantsSticker(q) || Math.random() < 0.08)) {
-        const w = await ellenSticker({ text: q, pack: 'SHARKNEX', author: `SHARKNEX ° ${ctx.pushName || ctx.uid}` }).catch(() => null);
+        const w = await ellenSticker({ reply: out, pack: 'SHARKNEX', author: `SHARKNEX ° ${ctx.pushName || ctx.uid}` }).catch(() => null);
         if (w) await ctx.send({ sticker: w }, { quoted: ctx.m });
       }
       // stickers cuando te responden a Ellen con un sticker o una imagen
       if (image && media?.kind === 'sticker' && Math.random() < 0.5) {
-        const w = await ellenSticker({ text: q }).catch(() => null);
+        const w = await ellenSticker({ reply: out }).catch(() => null);
         if (w) await ctx.send({ sticker: w }, { quoted: ctx.m });
       }
     },
