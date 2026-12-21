@@ -51,7 +51,7 @@ export default [
     name: 'ellen', aliases: ['ia', 'ai', 'joe', 'ellenjoe', 'gemini', 'vision', 'describir', 'analiza'], cat: 'ia', usage: '<mensaje> (o con una imagen)',
     desc: 'Habla con Ellen Joe; con imagen, la describe',
     run: async (ctx) => {
-      const media = ctx.media(['image', 'audio', 'sticker', 'video']);
+      const media = ctx.media(['image', 'audio', 'sticker', 'video', 'document']);
       let image; let images = []; let songInfo = '';
       if (media) {
         const buffer = await media.download();
@@ -63,7 +63,19 @@ export default [
         } else if (media.kind === 'image') {
           image = { buffer, mime: media.mime || 'image/jpeg' };
         } else if (media.kind === 'audio') {
-          if (/canci[oó]n|m[uú]sica|qu[eé] suena|shazam|song|track/i.test(ctx.text || '')) {
+          const asked = /canci[oó]n|m[uú]sica|qu[eé] suena|shazam|song|track|nombre|c[oó]mo se llama/i.test(ctx.text || '');
+          // música completa (no nota de voz): se reconoce al instante y se manda la ficha con la portada
+          if (!media.ptt && !asked) {
+            const hit = await recognizeSong(buffer);
+            if (hit) {
+              const cap = `✦ Aquí está la canción\n\n> ✎ Título: *${hit.title}*\n> ✎ Artista: *${hit.artist}*${hit.album ? `\n> ✎ Álbum: *${hit.album}*` : ''}${hit.year ? `\n> ✎ Año: *${hit.year}*` : ''}${hit.link ? `\n> ✎ Enlace: ${hit.link}` : ''}`;
+              if (hit.cover) return ctx.send({ image: { url: hit.cover }, caption: cap }, { quoted: ctx.m });
+              return plain(ctx, cap);
+            }
+            return plain(ctx, 'No pude reconocer esa canción. Pásame el nombre o un enlace.');
+          }
+          // nota de voz o pregunta por el nombre: se responde en texto
+          if (asked) {
             const hit = await recognizeSong(buffer);
             songInfo = hit ? `Canción reconocida: "${hit.title}" de ${hit.artist}${hit.album ? ` (álbum ${hit.album})` : ''}.` : 'No pude reconocer la canción.';
           }

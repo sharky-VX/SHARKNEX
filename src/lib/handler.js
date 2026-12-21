@@ -90,6 +90,15 @@ async function onMessage(rt, m, type) {
   const rec = rt.rec;
   let parsed = parseCommand(text, rec.prefixes?.length ? rec.prefixes : ['none']);
   let cmd = parsed && registry.byName.get(parsed.name);
+  // SHARK automático (sharkauto on): responde a los mensajes del grupo, sin escribir su nombre
+  if (!cmd && isGroup && !fromMe && text && db.chats.data.groups[chat]?.sharkAuto === true) {
+    const lastS = rt.sharkAt?.get(chat) || 0;
+    if (Date.now() - lastS > 3000) {
+      (rt.sharkAt ||= new Map()).set(chat, Date.now());
+      parsed = { used: '', name: 'shark', argText: text.trim(), noPrefix: true, auto: true };
+      cmd = registry.byName.get('shark');
+    }
+  }
   if (!cmd && isGroup && !fromMe && db.chats.data.groups[chat]?.ellenAuto === true && (text || t === 'audioMessage' || t === 'stickerMessage')) {
     const last = rt.autoAt?.get(chat) || 0;
     if (Date.now() - last > 2500) {
@@ -135,7 +144,7 @@ async function onMessage(rt, m, type) {
       if (kind && (!kinds || kinds.includes(kind))) {
         const c = s.msg[mt];
         return {
-          kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback),
+          kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback), ptt: !!c.ptt,
           download: async () => {
             const { WA } = await import('./wa.js');
             return WA.downloadMediaMessage({ key: s.key, message: s.msg }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
@@ -201,6 +210,7 @@ async function onMessage(rt, m, type) {
   } catch (e) {
     clearTimeout(timer);
     react('✖️');
+    db.stats.data.err[cmd.name] = (db.stats.data.err[cmd.name] || 0) + 1; db.stats.save();
     if (!e?.user) console.error(`[${rt.id}] ${cmd.name}:`, e?.message || e);
     const body = e?.user ? e.message : `Algo falló: ${String(e?.message || e).slice(0, 160)}`;
     const ej = e?.showUsage && cmd.usage ? `\n> ✎ Ej: ${parsed.used || ''}${cmd.name} ${cmd.usage}` : '';

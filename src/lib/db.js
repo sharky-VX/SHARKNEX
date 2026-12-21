@@ -11,6 +11,6 @@ export const db = {
   gacha: store(f('gacha.json'), { users: {}, claimed: {} }),
   chats: store(f('chats.json'), { groups: {} }),
   meta: store(f('meta.json'), { registration: true, channelJid: '', secret: '' }),
-  stats: store(f('stats.json'), { cmd: {}, user: {} }),
+  stats: store(f('stats.json'), { cmd: {}, user: {}, err: {} }),
   profiles: store(f('profiles.json'), { list: {} }),
 };

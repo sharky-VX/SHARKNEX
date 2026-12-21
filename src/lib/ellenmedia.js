@@ -28,8 +28,12 @@ export async function recognizeSong(buf) {
     const form = new FormData();
     form.append('file', new Blob([fs.readFileSync(out)], { type: 'audio/mpeg' }), 'clip.mp3');
     form.append('api_token', cfg.auddKey);
+    form.append('return', 'apple_music,spotify');
     const r = await fetch('https://api.audd.io/', { method: 'POST', body: form, signal: AbortSignal.timeout(40000) });
     const hit = (await r.json())?.result;
-    return hit ? { title: hit.title, artist: hit.artist, album: hit.album || '' } : null;
+    if (!hit) return null;
+    const cover = hit.apple_music?.artwork?.url?.replace('{w}x{h}', '600x600') || hit.spotify?.album?.images?.[0]?.url || '';
+    const link = hit.song_link || hit.apple_music?.url || hit.spotify?.external_urls?.spotify || '';
+    return { title: hit.title, artist: hit.artist, album: hit.album || '', cover, link, year: (hit.release_date || '').slice(0, 4) };
   } catch { return null; } finally { rm(inp, out); }
 }

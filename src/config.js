@@ -44,6 +44,7 @@ export const cfg = {
   forwardAll: e.FORWARD_ALL === 'true',
 
   geminiKey: e.GEMINI_API_KEY || '',
+  sharkKey: e.GEMINI_API_KEY_SHARK || e.GEMINI_API_KEY || '',
   geminiModels: list(e.GEMINI_MODEL, ['gemini-flash-lite-latest', 'gemini-flash-latest']),
 
   auddKey: e.AUDD_TOKEN || '',

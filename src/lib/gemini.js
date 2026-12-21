@@ -22,12 +22,12 @@ async function candidates() {
 }
  // modelo -> 'think' | 'plain' (variante que funcionó)
 
-async function call(model, variant, body) {
+async function call(model, variant, body, key = cfg.geminiKey) {
   const b = structuredClone(body);
   if (variant === 'think') b.generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
   const res = await fetch(`${BASE}/${model}:generateContent`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(b),
     signal: AbortSignal.timeout(45000),
   });
@@ -36,7 +36,8 @@ async function call(model, variant, body) {
 }
 
 export async function gemini({ system, history = [], text, image, maxTokens = 500 }) {
-  if (!cfg.geminiKey) throw new CmdError('Falta GEMINI_API_KEY en el archivo .env del servidor.', 'IA');
+  const apiKey = key || cfg.geminiKey;
+  if (!apiKey) throw new CmdError('Falta GEMINI_API_KEY en el archivo .env del servidor.', 'IA');
   const parts = [{ text }];
   if (image) parts.push({ inlineData: { mimeType: String(image.mime || 'image/jpeg').split(';')[0], data: image.buffer.toString('base64') } });
   for (const im of images) parts.push({ inlineData: { mimeType: String(im.mime || 'image/jpeg').split(';')[0], data: im.buffer.toString('base64') } });
@@ -44,11 +45,11 @@ export async function gemini({ system, history = [], text, image, maxTokens = 50
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
   let lastMsg = 'sin respuesta';
-  for (const model of await candidates()) {
+  for (const model of (models || await candidates())) {
     const variants = memo.has(model) ? [memo.get(model)] : ['think', 'plain'];
     for (const v of variants) {
       let r;
-      try { r = await call(model, v, body); } catch (e) { lastMsg = e.message; break; }
+      try { r = await call(model, v, body, apiKey); } catch (e) { lastMsg = e.message; break; }
       const { res, data } = r;
       if (res.ok) {
         const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text).filter(Boolean).join('').trim();
