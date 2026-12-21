@@ -3,6 +3,7 @@ import yts from 'yt-search';
 import { getJson, getText } from '../lib/http.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { ytdlp, rm } from '../lib/media.js';
+import { findAudio } from '../lib/musicfind.js';
 import { cfg } from '../config.js';
 import { clip } from '../lib/fmt.js';
 
@@ -34,13 +35,8 @@ export default [
       if (!raw) throw usageErr('Pega un enlace o escribe el nombre de la canción.');
       const link = raw.match(/https?:\/\/\S+/i)?.[0];
       let file; let meta;
-      if (link) {
-        ({ file, meta } = await ytdlp(link, 'audio'));
-      } else {
-        // búsqueda en SoundCloud (sin el bloqueo de YouTube); si no hay resultados, prueba YouTube
-        try { ({ file, meta } = await ytdlp(`scsearch1:${raw}`, 'audio')); }
-        catch { ({ file, meta } = await ytdlp(`ytsearch1:${raw}`, 'audio')); }
-      }
+      const got = await findAudio(raw, link);
+      ({ file, meta } = got);
       try {
         const rows = [['Título', clip(meta.title || raw, 70)]];
         if (meta.uploader) rows.push(['Autor', clip(meta.uploader, 50)]);

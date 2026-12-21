@@ -6,6 +6,7 @@ import { usageErr, CmdError } from '../lib/errors.js';
 import { ytdlp, rm } from '../lib/media.js';
 import { clip, nf, card } from '../lib/fmt.js';
 import { imageSearch } from '../lib/imgsearch.js';
+import { findAudio } from '../lib/musicfind.js';
 import { sendAlbum } from '../lib/album.js';
 
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/i;
@@ -38,7 +39,13 @@ async function youtube(ctx, kind) {
     image: v.thumb ? { url: v.thumb } : undefined,
     body: `Preparando ${kind === 'audio' ? 'el audio' : 'el video'}...`, foot: false,
   }).catch(() => {});
-  const { file } = await ytdlp(v.url, kind);
+  let file;
+  if (kind === 'audio') {
+    const got = await findAudio(v.title, v.url);
+    file = got.file;
+  } else {
+    ({ file } = await ytdlp(v.url, kind));
+  }
   try {
     if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El archivo pesa demasiado para WhatsApp.', 'DESCARGAS');
     await infoP;
