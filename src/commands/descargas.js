@@ -35,7 +35,7 @@ async function youtube(ctx, kind) {
 
   // la tarjeta con título, duración y enlace sale YA, mientras descarga
   const infoP = ctx.card({
-    title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v),
+    title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v), forward: true,
     image: v.thumb ? { url: v.thumb } : undefined,
     body: `Preparando ${kind === 'audio' ? 'el audio' : 'el video'}...`, foot: false,
   }).catch(() => {});
@@ -150,7 +150,7 @@ async function pinterest(ctx) {
     const img = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1];
     const title = html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]*)"/i)?.[1] || 'Pin';
     if (!img) throw new CmdError('No pude sacar la imagen de ese pin.', 'PINTEREST');
-    return ctx.card({ title: 'Pinterest', rows: [['Título', clip(title, 70)], ['Enlace', raw]], image: { url: img.replace(/&amp;/g, '&') } });
+    return ctx.card({ title: 'Pinterest', rows: [['Título', clip(title, 70)], ['Enlace', raw]], image: { url: img.replace(/&amp;/g, '&') }, forward: true });
   }
   const m = raw.match(/^(.*?)(?:\s+(\d{1,2}))?$/s);
   const q = m[1].trim(); const n = Math.min(16, Math.max(1, Number(m[2]) || 16));

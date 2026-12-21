@@ -24,7 +24,7 @@ async function sendTrack(ctx, { title, artist, album, duration, link, source, im
   if (album) rows.push(['Álbum', clip(album, 50)]);
   if (duration) rows.push(['Duración', duration]);
   rows.push(['Fuente', source], ['Enlace', link]);
-  return ctx.card({ title: source, rows, image: image ? { url: image } : undefined, foot: false });
+  return ctx.card({ title: source, rows, image: image ? { url: image } : undefined, foot: false, forward: true });
 }
 
 export default [
@@ -42,7 +42,7 @@ export default [
         if (meta.uploader) rows.push(['Autor', clip(meta.uploader, 50)]);
         if (meta.duration) rows.push(['Duración', meta.duration]);
         rows.push(['Enlace', link || raw]);
-        await ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false });
+        await ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false, forward: true });
         await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m });
       } finally { rm(file); }
     },
