@@ -120,3 +120,20 @@ details.pw summary{cursor:pointer;color:var(--mu);font-size:13px;list-style:none
 .logincard{width:100%;max-width:420px;padding:22px;text-align:left}
 .logincard .btn{width:100%}
 .gwrap:empty{display:none}
+
+/* ── Entrada: todo centrado debajo de SHARKNEX ── */
+.login-only{min-height:auto;align-content:start;justify-items:center;padding:clamp(24px,6vh,64px) 18px 40px;gap:14px}
+.hero-login{display:flex;flex-direction:column;align-items:center;gap:10px}
+.hero-login .logo-xl{width:clamp(140px,30vw,200px);height:auto;margin:0}
+.hero-login h1{font-size:clamp(30px,8vw,46px);letter-spacing:.14em;margin:4px 0 0;font-weight:800}
+.logincard{width:min(92vw,400px);padding:22px 22px 20px;margin:4px auto 0;text-align:left;border-radius:26px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--ln);margin-bottom:6px}
+.seg button{min-height:42px;border:0;border-radius:12px;background:transparent;color:var(--mu);font-weight:700;font-size:14px;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.seg button.on{background:linear-gradient(135deg,var(--v),var(--v3));color:#fff;box-shadow:0 8px 20px -10px rgba(139,92,246,.9)}
+.seg button:not(.on):hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.logincard label{margin:14px 0 6px 2px;font-size:13px}
+.logincard input[type=text],.logincard input[type=password]{min-height:50px;border-radius:14px;background:rgba(255,255,255,.04)}
+.logincard .btn{min-height:50px;border-radius:14px;font-size:16px;margin-top:18px;width:100%}
+.logincard .err{margin-top:10px;font-size:13px;text-align:center}
+.gwrap{margin-top:14px}
+@media(min-width:860px){.login-only{padding-top:56px}.logincard{width:420px}}
