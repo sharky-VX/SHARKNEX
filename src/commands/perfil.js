@@ -43,30 +43,41 @@ export default [
       const esOwner = id === cfg.ownerNumber;
       const pic = await picOf(ctx.sock, t);
       const mentions = [t, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
-      const campos = Object.entries(FIELDS).filter(([k]) => p[k]).map(([k, label]) => [label, clip(p[k], 80)]);
-      const desc = p.desc ? clip(p.desc, 600) : '';
+      const sec = (titulo, filas) => {
+        const lineas = filas.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `> ✎ ${k}: *${v}*`);
+        return lineas.length ? `❀ *${titulo}*\n${lineas.join('\n')}` : '';
+      };
+      const dato = (k) => p[k] || '';
+      const nombre = p.name || (self && ctx.pushName) || 'Sin nombre';
 
+      const bloques = [];
+      bloques.push(`✦ *${nombre}*${esOwner ? '' : `  ·  ${rango}`}`);
+      bloques.push(sec('DATOS', [
+        ['Usuario', `@${id}`], ['Edad', dato('age')], ['Pronombres', dato('pronombres')], ['Cumpleaños', dato('cumple')],
+        ['Ciudad', dato('ciudad')], ['Pasatiempo', dato('hobby')],
+        ['Casadx con', pareja ? `@${pareja} desde ${new Date(p.married.since).toLocaleDateString('es')}` : (esOwner ? '' : 'nadie 💔')],
+      ]));
+      bloques.push(sec('GUSTOS', [
+        ['Color', dato('color')], ['Anime', dato('anime')], ['Canción', dato('cancion')], ['Juego', dato('juego')],
+        ['Comida', dato('comida')], ['Mascota', dato('mascota')], ['Instagram', dato('instagram')], ['Frase', dato('frase')], ['Estado', dato('estado')],
+      ]));
       if (esOwner) {
-        // perfil del creador: marca SHARKNEX, datos del bot y sello de dueño
         const st = stats();
         const subs = Object.values(db.bots.data.list).filter((b) => b.type === 'sub').length;
         const usuarios = Object.keys(db.users.data.list).length;
         const totalCmds = Object.values(db.stats.data.cmd).reduce((a, b) => a + b, 0);
-        await ctx.card({
-          title: 'SHARKNEX · Creador', image: pic ? { url: pic } : undefined, mentions, forward: true,
-          body: `❀ 👑 ${p.name || 'Sharky'} · Creador y dueño de SHARKNEX${desc ? `\n\n${desc}` : ''}`,
-          rows: [['Usuario', `@${id}`], ...campos, ['Rol', 'Owner (dueño)'], ['Bots en línea', `${st.online} de ${st.total}`],
-            ['Sub bots', subs], ['Usuarios registrados', usuarios], ['Comandos ejecutados', totalCmds], ['Powered by', 'Sharky']],
-        });
-        return;
+        bloques.push(sec('BOT', [['Bots en línea', `${st.online} de ${st.total}`], ['Sub bots', subs], ['Usuarios', usuarios], ['Comandos ejecutados', totalCmds]]));
       }
-      await ctx.card({
-        title: 'Perfil', image: pic ? { url: pic } : undefined, mentions, forward: true,
-        body: `❀ ${p.name || (self && ctx.pushName) || 'Sin nombre'}  ·  ${rango}${desc ? `\n\n${desc}` : ''}`,
-        rows: [['Usuario', `@${id}`], ['Edad', p.age || '—'], ['Pasatiempo', p.hobby || '—'],
-          ['Casadx con', pareja ? `@${pareja} desde ${new Date(p.married.since).toLocaleDateString('es')}` : 'nadie 💔'],
-          ...campos, ['Comandos usados', cmds], ['Monedas', coins(u.cash + u.bank)], ['Waifus', (g?.chars || []).length]],
-      });
+      bloques.push(sec('ACTIVIDAD', [['Rango', rango], ['Comandos usados', cmds]]));
+      bloques.push(sec('ECONOMÍA', [['Monedas', coins(u.cash + u.bank)], ['En mano', coins(u.cash)], ['En banco', coins(u.bank)]]));
+      bloques.push(sec('GACHA', [['Waifus', (g?.chars || []).length], ['Valor', coins((g?.chars || []).reduce((x, c) => x + c.value, 0))]]));
+      if (p.desc) bloques.push(`❀ *Descripción*\n${clip(p.desc, 400)}`);
+      if (esOwner) bloques.push('POWERED BY SHARKY');
+
+      const caption = bloques.filter(Boolean).join('\n\n');
+      const opts = { forward: true, quoted: ctx.m };
+      if (pic) return ctx.send({ image: { url: pic }, caption: clip(caption, 1000), mentions }, opts);
+      return ctx.send({ text: caption, mentions }, opts);
     },
   },
   {
