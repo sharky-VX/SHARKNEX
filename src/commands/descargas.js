@@ -70,6 +70,8 @@ async function viaYtdlp(ctx, name, hosts) {
 }
 
 // ───────── TikTok ─────────
+const abs = (u) => (u?.startsWith('/') ? `https://www.tikwm.com${u}` : u);
+
 // Búsqueda: primero la API de tikwm; si falla, se buscan enlaces de TikTok en Bing
 async function tiktokSearch(q, n) {
   const out = [];
