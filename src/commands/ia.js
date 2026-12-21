@@ -1,3 +1,4 @@
+import { db } from '../lib/db.js';
 import { cfg } from '../config.js';
 import { gemini } from '../lib/gemini.js';
 import { ellenPrompt } from '../lib/ellen.js';
