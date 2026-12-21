@@ -73,6 +73,10 @@ async function onMessage(rt, m, type) {
   const text = textOf(msg);
 
   if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {});
+  if (isGroup && !fromMe && m.pushName) {
+    const gm = (db.chats.data.groups[chat] ||= {}); const mem = (gm.members ||= {});
+    if (mem[num(sender)] !== m.pushName.slice(0, 24)) { mem[num(sender)] = m.pushName.slice(0, 24); db.chats.save(); }
+  }
   if (isGroup && !fromMe) {
     const mt = db.chats.data.groups[chat]?.muted || {};
     const exp = mt[num(sender)] ?? mt[num(key.participant || '')];
