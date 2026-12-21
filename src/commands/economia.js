@@ -15,7 +15,7 @@ export default [
     run: async (ctx) => {
       const t = ctx.target(); const id = t ? num(t) : ctx.uid;
       const u = user(id, t ? undefined : ctx.pushName);
-      await ctx.card({ title: 'Balance', rows: [['Usuario', t ? `@${num(t)}` : ctx.pushName || id], ['Mano', coins(u.cash)], ['Banco', coins(u.bank)], ['Total', coins(u.cash + u.bank)]], mentions: t ? [t] : [] });
+      await ctx.card({ title: 'Balance', rows: [['Usuario', t ? `@${num(t)}` : ctx.pushName || id], ['Cartera', coins(u.cash)], ['Banco', coins(u.bank)], ['Total', coins(u.cash + u.bank)]], mentions: t ? [t] : [] });
     },
   },
   {
@@ -26,7 +26,7 @@ export default [
       u.streak = Date.now() - u.lastDaily < 48 * HOUR ? Math.min(u.streak + 1, 14) : 1;
       const reward = rnd(400, 700) + u.streak * 60;
       u.cash += reward; u.lastDaily = Date.now(); save();
-      await ctx.card({ title: 'Diario', rows: [['Ganaste', coins(reward)], ['Racha', `${u.streak} día${u.streak > 1 ? 's' : ''}`], ['Mano', coins(u.cash)]] });
+      await ctx.card({ title: 'Diario', rows: [['Ganaste', coins(reward)], ['Racha', `${u.streak} día${u.streak > 1 ? 's' : ''}`], ['Cartera', coins(u.cash)]] });
     },
   },
   {
@@ -34,9 +34,9 @@ export default [
     run: async (ctx) => {
       const u = user(ctx.uid, ctx.pushName);
       cooldown(u.lastWork, 10 * 60e3);
-      const gain = rnd(120, 420);
+      const gain = Math.round(rnd(120, 420) * 1.7);
       u.cash += gain; u.lastWork = Date.now(); save();
-      await ctx.card({ title: 'Trabajo', body: `Hoy ${JOBS[rnd(0, JOBS.length - 1)]}.`, rows: [['Pago', coins(gain)], ['Mano', coins(u.cash)]], foot: 'Esto cuenta como horas extra, ¿verdad?' });
+      await ctx.card({ title: 'Trabajo', body: `Hoy ${JOBS[rnd(0, JOBS.length - 1)]}.`, rows: [['Pago', coins(gain)], ['Cartera', coins(u.cash)]], foot: 'Esto cuenta como horas extra, ¿verdad?' });
     },
   },
   {
@@ -52,7 +52,7 @@ export default [
     run: async (ctx) => {
       const u = user(ctx.uid, ctx.pushName); const n = amount(ctx.args[0], u.bank);
       u.bank -= n; u.cash += n; save();
-      await ctx.card({ title: 'Retiro', rows: [['Retiraste', coins(n)], ['Mano', coins(u.cash)]] });
+      await ctx.card({ title: 'Retiro', rows: [['Retiraste', coins(n)], ['Cartera', coins(u.cash)]] });
     },
   },
   {
@@ -77,7 +77,7 @@ export default [
       if (uniq === 1) mult = r[0] === '★' ? 12 : 6; else if (uniq === 2) mult = 1.8;
       const prize = Math.floor(bet * mult);
       u.cash += prize - bet; save();
-      await ctx.card({ title: 'Slot', body: `│ ${r.join('  ┃  ')} │`, rows: [['Apuesta', coins(bet)], ['Resultado', prize ? `ganas ${coins(prize)}` : 'pierdes todo'], ['Mano', coins(u.cash)]] });
+      await ctx.card({ title: 'Slot', body: `│ ${r.join('  ┃  ')} │`, rows: [['Apuesta', coins(bet)], ['Resultado', prize ? `ganas ${coins(prize)}` : 'pierdes todo'], ['Cartera', coins(u.cash)]] });
     },
   },
   {
@@ -90,7 +90,7 @@ export default [
       const win = Math.random() < 0.48;
       const out = win ? side : side === 'cara' ? 'cruz' : 'cara';
       u.cash += win ? bet : -bet; save();
-      await ctx.card({ title: 'Moneda', rows: [['Elegiste', side], ['Salió', out], ['Resultado', win ? `ganas ${coins(bet)}` : `pierdes ${coins(bet)}`], ['Mano', coins(u.cash)]] });
+      await ctx.card({ title: 'Moneda', rows: [['Elegiste', side], ['Salió', out], ['Resultado', win ? `ganas ${coins(bet)}` : `pierdes ${coins(bet)}`], ['Cartera', coins(u.cash)]] });
     },
   },
   {

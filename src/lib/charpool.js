@@ -40,6 +40,17 @@ export async function fallbackChar() {
 }
 
 export async function take(excludeIds = new Set()) {
+  const ok = (c) => c && !excludeIds.has(c.id);
+  const i0 = pool.findIndex((c) => ok(c));
+  if (i0 >= 0) { const [c] = pool.splice(i0, 1); fill(); return c; }
+  // pool vacío: intenta una directa con límite de espera y, si falla, la waifu de respaldo
+  const direct = await Promise.race([fetchOne().catch(() => null), new Promise((r) => setTimeout(() => r(null), 6000))]);
+  fill();
+  if (ok(direct)) return direct;
+  return fallbackChar();
+}
+
+export async function takeOld(excludeIds = new Set()) {
   let i = pool.findIndex((c) => !excludeIds.has(c.id));
   if (i < 0) {
     const fb = await fallbackChar(); if (fb) return fb;

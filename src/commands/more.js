@@ -72,8 +72,8 @@ export default [
     run: async (ctx) => {
       const u = user(ctx.uid, ctx.pushName);
       cooldown(u.lastChest || 0, 7 * 24 * 3600e3);
-      const gain = rnd(2000, 5000); u.cash += gain; u.lastChest = Date.now(); saveEco();
-      await ctx.card({ title: 'Cofre', rows: [['Ganaste', coins(gain)], ['Mano', coins(u.cash)]] });
+      const gain = Math.round(rnd(2000, 5000) * 1.7); u.cash += gain; u.lastChest = Date.now(); saveEco();
+      await ctx.card({ title: 'Cofre', rows: [['Ganaste', coins(gain)], ['Cartera', coins(u.cash)]] });
     },
   },
   {
@@ -90,15 +90,15 @@ export default [
       const amt = Math.min(v.cash, rnd(50, Math.floor(v.cash * 0.3)));
       if (ok) { v.cash -= amt; u.cash += amt; } else { const fine = Math.min(u.cash, rnd(50, 300)); u.cash -= fine; v.cash += fine; }
       saveEco();
-      await ctx.card({ title: 'Robo', rows: [['Resultado', ok ? `robaste ${coins(amt)}` : 'te atraparon'], ['Mano', coins(u.cash)]], mentions: [t] });
+      await ctx.card({ title: 'Robo', rows: [['Resultado', ok ? `robaste ${coins(amt)}` : 'te atraparon'], ['Cartera', coins(u.cash)]], mentions: [t] });
     },
   },
   {
     name: 'trabajo+', aliases: ['empleo'], cat: 'economia', usage: '', desc: 'Trabajo que paga más (cada 30 min)',
     run: async (ctx) => {
       const u = user(ctx.uid, ctx.pushName); cooldown(u.lastJob || 0, 30 * 60e3);
-      const gain = rnd(600, 1400); u.cash += gain; u.lastJob = Date.now(); saveEco();
-      await ctx.card({ title: 'Empleo', rows: [['Pago', coins(gain)], ['Mano', coins(u.cash)]] });
+      const gain = Math.round(rnd(600, 1400) * 1.7); u.cash += gain; u.lastJob = Date.now(); saveEco();
+      await ctx.card({ title: 'Empleo', rows: [['Pago', coins(gain)], ['Cartera', coins(u.cash)]] });
     },
   },
 ];

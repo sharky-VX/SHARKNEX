@@ -37,7 +37,7 @@ export function card({ title, rows, body }) {
   return out;
 }
 
-export const coins = (n) => `◈ ${Math.floor(n).toLocaleString('es')}`;
+export const coins = (n) => `${Math.floor(Number(n) || 0).toLocaleString('es')} coins`;
 export const nf = (n) => Number(n).toLocaleString('es');
 
 export function dur(ms) {

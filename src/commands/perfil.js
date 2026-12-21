@@ -86,7 +86,7 @@ export default [
         bloques.push(sec('BOT', [['Bots en línea', `${st.online} de ${st.total}`], ['Sub bots', subs], ['Usuarios', usuarios], ['Comandos ejecutados', totalCmds]]));
       }
       bloques.push(sec('ACTIVIDAD', [['Nivel', `${lvl} / 10000`], ['Para subir', next], ['Rango', rango], ['Comandos usados', cmds], ['Racha', racha]]));
-      bloques.push(sec('ECONOMÍA', [['Monedas', coins(u.cash + u.bank)], ['En mano', coins(u.cash)], ['En banco', coins(u.bank)]]));
+      bloques.push(sec('ECONOMÍA', [['Monedas', coins(u.cash + u.bank)], ['En cartera', coins(u.cash)], ['En banco', coins(u.bank)]]));
       bloques.push(sec('GACHA', [['Waifus', (g?.chars || []).length], ['Valor', coins((g?.chars || []).reduce((x, c) => x + c.value, 0))]]));
       bloques.push(sec('', [['Ver perfil', 'toca .perfil']].slice(0, 0)));
       if (p.desc) bloques.push(clip(p.desc, 400));
