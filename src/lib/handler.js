@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { registry } from '../commands/index.js';
 import { runtime } from './registry.js';
 import { picOf } from './fast.js';
+import { touch } from './progress.js';
 import { card as buildCard } from './fmt.js';
 import { CmdError } from './errors.js';
 import { send } from './send.js';
@@ -190,6 +191,7 @@ async function onMessage(rt, m, type) {
     await cmd.run(ctx);
     db.stats.data.cmd[cmd.name] = (db.stats.data.cmd[cmd.name] || 0) + 1;
     db.stats.data.user[uid] = (db.stats.data.user[uid] || 0) + 1; db.stats.save();
+    touch(uid);
     clearTimeout(timer);
     react('✔️');
   } catch (e) {

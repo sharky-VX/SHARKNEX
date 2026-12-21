@@ -5,6 +5,7 @@ import { num } from '../lib/msg.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { runtime, stats } from '../lib/registry.js';
 import { picOf } from '../lib/fast.js';
+import { levelOf, xpOf, xpForLevel, streakOf, startStreak } from '../lib/progress.js';
 import { clip, coins } from '../lib/fmt.js';
 
 export const prof = (uid) => (db.profiles.data.list[uid] ||= { name: '', age: '', desc: '', hobby: '' });
@@ -31,6 +32,17 @@ export const perfilFields = FIELDS;
 
 export default [
   {
+    name: 'racha', aliases: ['streak'], cat: 'perfil', usage: '', desc: 'Activa tu racha de días (o reactívala si se enfrió)',
+    run: async (ctx) => {
+      const cur = streakOf(ctx.uid);
+      if (cur && !cur.cold) {
+        return ctx.send({ text: `🔥 Tu racha está activa: *${cur.days} día${cur.days === 1 ? '' : 's'}*.\n> ✎ Úsala cada día para no enfriarla.` }, { quoted: ctx.m });
+      }
+      const st = startStreak(ctx.uid);
+      await ctx.send({ text: `🔥 Racha activada. Vas por *${st.days} día*.\n> ✎ Usa el bot cada día para mantenerla. Si faltas un día, se enfría.` }, { quoted: ctx.m });
+    },
+  },
+  {
     name: 'perfil', aliases: ['profile', 'yo'], cat: 'perfil', usage: '[@usuario]', desc: 'Tu perfil completo con estadísticas',
     run: async (ctx) => {
       const t = ctx.target() || ctx.sender; const self = t === ctx.sender;
@@ -43,10 +55,15 @@ export default [
       const esOwner = id === cfg.ownerNumber;
       const pic = await picOf(ctx.sock, t);
       const mentions = [t, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
-      const sec = (titulo, filas) => {
+      // solo datos, sin títulos de sección
+      const sec = (_titulo, filas) => {
         const lineas = filas.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `> ✎ ${k}: *${v}*`);
-        return lineas.length ? `❀ *${titulo}*\n${lineas.join('\n')}` : '';
+        return lineas.join('\n');
       };
+      const lvl = levelOf(xpOf(id)); const xp = xpOf(id);
+      const next = lvl >= 10000 ? 'máximo' : `${Math.max(0, xpForLevel(lvl + 1) - xp)} XP`;
+      const rs = streakOf(id);
+      const racha = !rs ? 'sin activar (.racha)' : rs.cold ? `❄️ fría (${rs.days} días) · escribe .racha` : `🔥 ${rs.days} día${rs.days === 1 ? '' : 's'}`;
       const dato = (k) => p[k] || '';
       const nombre = p.name || (self && ctx.pushName) || 'Sin nombre';
 
@@ -68,10 +85,11 @@ export default [
         const totalCmds = Object.values(db.stats.data.cmd).reduce((a, b) => a + b, 0);
         bloques.push(sec('BOT', [['Bots en línea', `${st.online} de ${st.total}`], ['Sub bots', subs], ['Usuarios', usuarios], ['Comandos ejecutados', totalCmds]]));
       }
-      bloques.push(sec('ACTIVIDAD', [['Rango', rango], ['Comandos usados', cmds]]));
+      bloques.push(sec('ACTIVIDAD', [['Nivel', `${lvl} / 10000`], ['Para subir', next], ['Rango', rango], ['Comandos usados', cmds], ['Racha', racha]]));
       bloques.push(sec('ECONOMÍA', [['Monedas', coins(u.cash + u.bank)], ['En mano', coins(u.cash)], ['En banco', coins(u.bank)]]));
       bloques.push(sec('GACHA', [['Waifus', (g?.chars || []).length], ['Valor', coins((g?.chars || []).reduce((x, c) => x + c.value, 0))]]));
-      if (p.desc) bloques.push(`❀ *Descripción*\n${clip(p.desc, 400)}`);
+      bloques.push(sec('', [['Ver perfil', 'toca .perfil']].slice(0, 0)));
+      if (p.desc) bloques.push(clip(p.desc, 400));
       if (esOwner) bloques.push('POWERED BY SHARKY');
 
       const caption = bloques.filter(Boolean).join('\n\n');
