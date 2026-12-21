@@ -112,3 +112,11 @@ details.pw summary{cursor:pointer;color:var(--mu);font-size:13px;list-style:none
   .grid.g3{grid-template-columns:repeat(4,1fr)}
   .land{grid-template-columns:1.15fr 1fr;gap:56px;padding:40px 28px}
 }
+/* pantalla de entrada: logo y formulario */
+.login-only{grid-template-columns:1fr;place-items:center;text-align:center;padding-top:40px;gap:18px}
+.hero-login{display:flex;flex-direction:column;align-items:center;gap:6px}
+.hero-login h1{font-size:clamp(34px,9vw,52px);letter-spacing:.06em}
+.login-only .logo-xl{width:min(56vw,220px);height:auto}
+.logincard{width:100%;max-width:420px;padding:22px;text-align:left}
+.logincard .btn{width:100%}
+.gwrap:empty{display:none}
