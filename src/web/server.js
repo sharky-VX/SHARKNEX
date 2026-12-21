@@ -222,7 +222,7 @@ export function startWeb() {
         const out = await r.fn({ req, res, user, body: b, params: r.re.exec(p).groups || {}, ip });
         return Array.isArray(out) ? send(res, out[0], out[1], out[2]) : send(res, 200, out);
       }
-      if (p === '/') return serve(req, res, path.join(PUBLIC, who(req) ? 'app.html' : 'index.html'));
+      if (p === '/') { res.writeHead(302, { location: 'https://sharknex-web.vercel.app/', 'cache-control': 'no-store' }); return res.end(); }
       if (p === '/banner.jpg') return serve(req, res, path.join(ASSETS, 'banner.jpg'), true);
       if (p.startsWith('/uploads/')) { const f = inside(UPLOADS, p.slice(9)); return f ? serve(req, res, f, true) : res.end(); }
       const f = inside(PUBLIC, p.slice(1));
