@@ -1,0 +1,35 @@
+// Ellen: cuadros de videos/stickers animados y reconocimiento de canciones
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { ffmpeg, tmpFile, rm } from './media.js';
+import { cfg } from '../config.js';
+
+// Varios cuadros (1 por segundo, máx. 4) de un video o sticker animado
+export async function frames(buf, ext = 'mp4', n = 4) {
+  const inp = tmpFile(ext);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-'));
+  const pattern = path.join(dir, 'f%d.jpg');
+  fs.writeFileSync(inp, buf);
+  try {
+    await ffmpeg(['-i', inp, '-vf', 'fps=1,scale=512:-2', '-frames:v', String(n), '-q:v', '5', pattern], { timeout: 60000 });
+    return fs.readdirSync(dir).sort().map((f) => ({ buffer: fs.readFileSync(path.join(dir, f)), mime: 'image/jpeg' }));
+  } catch { return []; }
+  finally { rm(inp); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Reconoce una canción (AudD). Devuelve { title, artist, album } o null
+export async function recognizeSong(buf) {
+  if (!cfg.auddKey) return null;
+  const inp = tmpFile('bin'); const out = tmpFile('mp3');
+  fs.writeFileSync(inp, buf);
+  try {
+    await ffmpeg(['-i', inp, '-t', '22', '-vn', '-ac', '1', '-ar', '44100', '-b:a', '128k', out]);
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(out)], { type: 'audio/mpeg' }), 'clip.mp3');
+    form.append('api_token', cfg.auddKey);
+    const r = await fetch('https://api.audd.io/', { method: 'POST', body: form, signal: AbortSignal.timeout(40000) });
+    const hit = (await r.json())?.result;
+    return hit ? { title: hit.title, artist: hit.artist, album: hit.album || '' } : null;
+  } catch { return null; } finally { rm(inp, out); }
+}

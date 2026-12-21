@@ -39,6 +39,7 @@ export async function gemini({ system, history = [], text, image, maxTokens = 50
   if (!cfg.geminiKey) throw new CmdError('Falta GEMINI_API_KEY en el archivo .env del servidor.', 'IA');
   const parts = [{ text }];
   if (image) parts.push({ inlineData: { mimeType: String(image.mime || 'image/jpeg').split(';')[0], data: image.buffer.toString('base64') } });
+  for (const im of images) parts.push({ inlineData: { mimeType: String(im.mime || 'image/jpeg').split(';')[0], data: im.buffer.toString('base64') } });
   const body = { contents: [...history, { role: 'user', parts }], generationConfig: { maxOutputTokens: maxTokens } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
