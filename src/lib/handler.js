@@ -219,20 +219,45 @@ async function antilink(rt, m, chat, text, ids) {
   }).catch(() => {});
 }
 
+// Bienvenida / despedida: foto de perfil, texto largo y reenviado del canal
+async function greet(rt, ev, jid, kind) {
+  const sock = rt.sock;
+  let meta = null;
+  try { meta = await getMeta(sock, ev.id); } catch { /* */ }
+  const name = meta?.subject || 'el grupo';
+  const count = meta?.participants?.length || 0;
+  const admins = meta?.participants?.filter((p) => p.admin).length || 0;
+  const tag = `@${num(jid)}`;
+  let pic = null;
+  try { pic = await sock.profilePictureUrl(jid, 'image'); } catch { /* sin foto */ }
+  const hora = new Date().toLocaleString('es', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' });
+  const body = kind === 'add'
+    ? `✦ ¡BIENVENIDO/A A ${name.toUpperCase()}!\n\n` +
+      `> ✎ Hola ${tag}, qué gusto tenerte aquí.\n` +
+      `> ✎ Ahora somos *${count}* miembros, con *${admins}* admins.\n` +
+      `> ✎ Lee las reglas con *.reglas* y revisa los comandos con *.menu*.\n` +
+      `> ✎ Si necesitas algo, escribe *ellen* y te respondo.\n` +
+      `> ✎ Entraste el *${hora}*.\n\n` +
+      `❀ Disfruta tu estadía y respeta a la comunidad.`
+    : `✦ ADIÓS, ${name.toUpperCase()}\n\n` +
+      `> ✎ ${tag} salió del grupo.\n` +
+      `> ✎ Ahora quedamos *${count}* miembros.\n` +
+      `> ✎ Salió el *${hora}*.\n\n` +
+      `❀ Te deseamos lo mejor. Las puertas siempre están abiertas.`;
+  const opts = { forward: true, quoted: undefined };
+  if (pic) return send(rt, ev.id, { image: { url: pic }, caption: body, mentions: [jid] }, opts);
+  return send(rt, ev.id, { text: body, mentions: [jid] }, opts);
+}
+
 export async function handleParticipants(rt, ev) {
   const g = db.chats.data.groups[ev.id] || {};
   const jids = (ev.participants || []).map((p) => (typeof p === 'string' ? p : p.id || p.phoneNumber)).filter(Boolean);
   if (!jids.length) return;
-  let name = 'el grupo';
-  try { name = (await getMeta(rt.sock, ev.id)).subject || name; } catch { /* */ }
-  const fill = (tpl) => tpl.replace(/\{user\}/g, jids.map((j) => `@${num(j)}`).join(' ')).replace(/\{group\}/g, name);
   if (ev.action === 'add' && g.welcome) {
     if (!once(`welcome:${ev.id}:${jids.join(',')}`, 20000)) return;
-    const body = g.welcomeText ? fill(g.welcomeText) : `Hola ${jids.map((j) => `@${num(j)}`).join(' ')}, bienvenido a la elite de ${name}.`;
-    await send(rt, ev.id, { text: buildCard({ title: 'Bienvenido', body: `> 𓆩✰𓆪 ${body}` }), mentions: jids }).catch(() => {});
+    for (const j of jids) await greet(rt, ev, j, 'add').catch(() => {});
   }
   if (ev.action === 'remove' && g.bye) {
-    const body = g.byeText ? fill(g.byeText) : `${jids.map((j) => `@${num(j)}`).join(' ')} salió de ${name}. Hasta luego.`;
-    await send(rt, ev.id, { text: buildCard({ title: 'Adiós', body: `> 𓆩✰𓆪 ${body}` }), mentions: jids }).catch(() => {});
+    for (const j of jids) await greet(rt, ev, j, 'remove').catch(() => {});
   }
 }
