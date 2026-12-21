@@ -55,7 +55,7 @@ export default [
       let image; let images = []; let songInfo = '';
       if (media) {
         const buffer = await media.download();
-        if (media.kind === 'video' || (media.kind === 'sticker' && media.animated)) {
+        if (media.kind === 'video' || media.kind === 'sticker') {
           images = await frames(buffer, media.kind === 'video' ? 'mp4' : 'webp', 4);
           if (!images.length && media.kind === 'sticker') image = { buffer: await webpToPng(buffer), mime: 'image/png' };
         } else if (media.kind === 'sticker') {
@@ -72,7 +72,8 @@ export default [
               if (hit.cover) return ctx.send({ image: { url: hit.cover }, caption: cap }, { quoted: ctx.m });
               return plain(ctx, cap);
             }
-            return plain(ctx, 'No pude reconocer esa canción. Pásame el nombre o un enlace.');
+            songInfo = 'No se reconoció la canción (no la encontré en la base de datos).';
+            image = { buffer, mime: (media.mime || 'audio/ogg').split(';')[0] };
           }
           // nota de voz o pregunta por el nombre: se responde en texto
           if (asked) {

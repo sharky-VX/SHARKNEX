@@ -5,9 +5,17 @@ import os from 'node:os';
 import { ffmpeg, tmpFile, rm } from './media.js';
 import { cfg } from '../config.js';
 
-// Varios cuadros (1 por segundo, máx. 4) de un video o sticker animado
+// Formato real por los primeros bytes (evita errores con stickers y GIFs)
+export function realExt(buf) {
+  if (buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'webp';
+  if (buf.subarray(0, 3).toString() === 'GIF') return 'gif';
+  if (buf.length > 8 && buf.subarray(4, 8).toString() === 'ftyp') return 'mp4';
+  return null;
+}
+
+// Varios cuadros (1 por segundo, máx. 4) de un video, GIF o sticker animado
 export async function frames(buf, ext = 'mp4', n = 4) {
-  const inp = tmpFile(ext);
+  const inp = tmpFile(realExt(buf) || ext);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-'));
   const pattern = path.join(dir, 'f%d.jpg');
   fs.writeFileSync(inp, buf);

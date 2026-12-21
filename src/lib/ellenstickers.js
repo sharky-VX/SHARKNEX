@@ -1,6 +1,9 @@
 // Stickers de Ellen: GIFs de reacción de APIs públicas (sin claves), convertidos a sticker
 import { getJson, getBuf } from './http.js';
 import { toWebp } from './media.js';
+import { frames } from './ellenmedia.js';
+import { gemini } from './gemini.js';
+import { cfg } from '../config.js';
 
 const WAIFU = ['happy', 'smile', 'wave', 'dance', 'wink', 'poke', 'cringe', 'bonk', 'blush', 'smug', 'laugh'];
 const NEKOS = ['happy', 'smile', 'wave', 'dance', 'wink', 'poke', 'blush', 'smug', 'laugh', 'bonk', 'pat', 'cry'];
@@ -34,6 +37,12 @@ export async function ellenSticker({ text = '', pack = 'SHARKNEX', author = 'SHA
     if (!url) continue;
     const buf = await getBuf(url, { timeout: 15000 }).catch(() => null);
     if (!buf || buf.length < 500) continue;
+    // Ellen revisa el sticker antes de enviarlo
+    const cuadros = await frames(buf, 'gif', 3);
+    if (cuadros.length) {
+      const veredicto = await gemini({ system: 'Eres un filtro de stickers.', images: cuadros, text: 'Describe en una frase qué muestra este sticker. Después, en otra línea, escribe APROBADO si es apropiado para un grupo de WhatsApp, o RECHAZADO si tiene contenido sexual, violencia gráfica o algo ofensivo.', key: cfg.geminiKey, maxTokens: 80, models: ['gemini-flash-lite-latest'] }).catch(() => '');
+      if (!/APROBADO/i.test(veredicto) || /RECHAZADO/i.test(veredicto)) continue;
+    }
     const animated = /\.gif(\?|$)/i.test(url) || /\.webp(\?|$)/i.test(url);
     return await toWebp(buf, { animated, pack, author, seconds: 6 });
   }
