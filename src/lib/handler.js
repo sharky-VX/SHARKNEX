@@ -2,6 +2,7 @@ import { cfg } from '../config.js';
 import { db } from './db.js';
 import { registry } from '../commands/index.js';
 import { runtime } from './registry.js';
+import { picOf } from './fast.js';
 import { card as buildCard } from './fmt.js';
 import { CmdError } from './errors.js';
 import { send } from './send.js';
@@ -228,8 +229,7 @@ async function greet(rt, ev, jid, kind) {
   const count = meta?.participants?.length || 0;
   const admins = meta?.participants?.filter((p) => p.admin).length || 0;
   const tag = `@${num(jid)}`;
-  let pic = null;
-  try { pic = await sock.profilePictureUrl(jid, 'image'); } catch { /* sin foto */ }
+  const pic = await picOf(sock, jid);
   const hora = new Date().toLocaleString('es', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' });
   const body = kind === 'add'
     ? `✦ ¡BIENVENIDO/A A ${name.toUpperCase()}!\n\n` +
@@ -255,9 +255,9 @@ export async function handleParticipants(rt, ev) {
   if (!jids.length) return;
   if (ev.action === 'add' && g.welcome) {
     if (!once(`welcome:${ev.id}:${jids.join(',')}`, 20000)) return;
-    for (const j of jids) await greet(rt, ev, j, 'add').catch(() => {});
+    await Promise.all(jids.map((j) => greet(rt, ev, j, 'add').catch(() => {})));
   }
   if (ev.action === 'remove' && g.bye) {
-    for (const j of jids) await greet(rt, ev, j, 'remove').catch(() => {});
+    await Promise.all(jids.map((j) => greet(rt, ev, j, 'remove').catch(() => {})));
   }
 }

@@ -4,6 +4,7 @@ import { cfg } from '../config.js';
 import { num } from '../lib/msg.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { runtime, stats } from '../lib/registry.js';
+import { picOf } from '../lib/fast.js';
 import { clip, coins } from '../lib/fmt.js';
 
 export const prof = (uid) => (db.profiles.data.list[uid] ||= { name: '', age: '', desc: '', hobby: '' });
@@ -40,7 +41,7 @@ export default [
       const rango = cmds >= 500 ? 'Leyenda' : cmds >= 150 ? 'Veterano' : cmds >= 40 ? 'Activo' : 'Nuevo';
       const pareja = p.married?.with;
       const esOwner = id === cfg.ownerNumber;
-      let pic; try { pic = await ctx.sock.profilePictureUrl(t, 'image'); } catch { /* sin foto */ }
+      const pic = await picOf(ctx.sock, t);
       const mentions = [t, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
       const campos = Object.entries(FIELDS).filter(([k]) => p[k]).map(([k, label]) => [label, clip(p[k], 80)]);
       const desc = p.desc ? clip(p.desc, 600) : '';
