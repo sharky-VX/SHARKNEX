@@ -29,9 +29,20 @@ export async function fill() {
   } finally { filling = false; }
 }
 
+// Respaldo: si la fuente de personajes falla, se manda una waifu con imagen de waifu.pics
+export async function fallbackChar() {
+  const j = await getJson('https://api.waifu.pics/sfw/waifu', { timeout: 8000 }).catch(() => null);
+  if (!j?.url) return null;
+  const id = `w${Date.now().toString(36)}${Math.floor(Math.random() * 999)}`;
+  const names = ['Aiko', 'Yuki', 'Hana', 'Sora', 'Rin', 'Mio', 'Kaede', 'Luna', 'Nagi', 'Ren', 'Momo', 'Akane'];
+  const nm = `${names[Math.floor(Math.random() * names.length)]} #${id.slice(-4).toUpperCase()}`;
+  return { id, name: nm, img: j.url, url: '', fav: 0, rarity: 'Común', value: 150 };
+}
+
 export async function take(excludeIds = new Set()) {
   let i = pool.findIndex((c) => !excludeIds.has(c.id));
   if (i < 0) {
+    const fb = await fallbackChar(); if (fb) return fb;
     for (let t = 0; t < 3 && i < 0; t++) { // pool vacío: pide uno directo
       try { const c = await fetchOne(); if (c && !excludeIds.has(c.id)) { fill(); return c; } } catch { await sleep(500); }
     }
