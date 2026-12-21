@@ -29,7 +29,7 @@ function applyTheme() {
 const brandHtml = () => { const n = S.brand; const k = Math.ceil(n.length / 2); return `<span class="brandbox"><img class="logo" src="/logo.webp" alt="" width="46" height="46"><span class="brand">${esc(n.slice(0, k))}<em>${esc(n.slice(k))}</em></span></span>`; };
 
 const NAV = [['inicio', 'Inicio', 'home'], ['ellen', 'Ellen', 'spark'], ['subbots', 'Sub bots', 'bots'], ['bot', 'Tu bot', 'bot']];
-const MORE = [['vincular', 'Vincular', 'link'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
+const MORE = [['shark', 'SHARK (IA)', 'spark'], ['vincular', 'Vincular', 'link'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
 function nav(cur) {
   const a = (l, x) => l.map(([k, t, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}">${ico(i)}${t}</a>`).join('');
   $('side').innerHTML = `${brandHtml()}${a(NAV)}${a(MORE)}`;
@@ -70,6 +70,31 @@ V.ellen.after = () => {
   };
   $('cf').onsubmit = (ev) => { ev.preventDefault(); send($('cin').value.trim()); };
   document.querySelectorAll('#sug .chip').forEach((c) => { c.onclick = () => send(c.dataset.s); });
+};
+
+const sharkHist = [];
+V.shark = async () => {
+  const adm = S.me.user.role === 'admin';
+  const pr = adm ? await api('/shark/prompt').catch(() => ({ prompt: '' })) : null;
+  return `<div class="card hi"><div class="ellen-head"><div class="avatar" style="display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,#1e293b,#0f172a)">SK</div><div><h2 class="glow">SHARK</h2><span class="mu sm">IA técnica de SHARKNEX: sabe cómo funciona el bot</span></div></div>
+  <div class="chatbox mt" id="schat" aria-live="polite"></div>
+  <form id="scf" class="row mt"><input id="scin" type="text" maxlength="1500" placeholder="Pregúntale a SHARK..." class="grow" autocomplete="off"><button class="btn" type="submit" id="scsend">Enviar</button></form></div>
+  ${adm ? `<div class="card mt"><h3>Prompt de SHARK</h3><p class="mu sm">Tú decides cómo habla y qué hace SHARK. Se aplica al chat de la web y al comando .shark.</p><textarea id="sp" rows="14" class="mt" style="width:100%;font:500 13px/1.5 ui-monospace,Menlo,monospace">${esc(pr.prompt)}</textarea><div class="row mt"><button class="btn" data-act="savesharkp">Guardar prompt</button><button class="btn ghost" data-act="resetsharkp">Restaurar original</button></div></div>` : ''}`;
+};
+V.shark.after = () => {
+  const box = $('schat');
+  const add = (cls, t) => { const d = document.createElement('div'); d.className = `bub ${cls}`; d.textContent = t; box.append(d); box.scrollTop = box.scrollHeight; };
+  if (!sharkHist.length) add('', 'SHARK en línea. Pregunta sobre SHARKNEX.');
+  else sharkHist.forEach((h) => add(h.r === 'u' ? 'me' : '', h.t));
+  const send = async (t) => {
+    if (!t) return;
+    $('scin').value = ''; add('me', t);
+    const typ = document.createElement('div'); typ.className = 'bub typing'; typ.innerHTML = '<i></i><i></i><i></i>'; box.append(typ); box.scrollTop = box.scrollHeight; $('scsend').disabled = true;
+    try { const r = await api('/shark', 'POST', { text: t, history: sharkHist }); typ.remove(); add('', r.reply); sharkHist.push({ r: 'u', t }, { r: 'm', t: r.reply }); }
+    catch (e) { typ.remove(); toast(e.message, true); }
+    $('scsend').disabled = false; $('scin').focus();
+  };
+  $('scf').onsubmit = (ev) => { ev.preventDefault(); send($('scin').value.trim()); };
 };
 
 V.mas = () => `<h2 class="fd">Más</h2><div class="grid mt">${MORE.map(([k, t, i]) => `<a class="card cut row" style="text-decoration:none;color:inherit" href="#/${k}">${ico(i)}<span class="fd">${t}</span></a>`).join('')}</div>`;
@@ -173,6 +198,8 @@ const A = {
   reg: async () => { const r = await api('/admin/settings', 'PATCH', { registration: !S.me.registration }); S.me.registration = r.registration; route(); },
   deluser: async (el) => { if (!confirm('¿Eliminar este usuario y sus bots?')) return; await api(`/admin/users/${el.dataset.id}`, 'DELETE'); route(); },
 };
+A.savesharkp = async () => { await api('/shark/prompt', 'PUT', { prompt: $('sp').value }); toast('Prompt de SHARK guardado'); };
+A.resetsharkp = async () => { if (!confirm('¿Restaurar el prompt original de SHARK?')) return; const { original } = await api('/shark/prompt'); await api('/shark/prompt', 'PUT', { prompt: original }); route(); };
 A.saveellen = async () => { await api('/ellen', 'PUT', { prompt: $('ep').value }); toast('Prompt guardado'); };
 A.resetellen = async () => { if (!confirm('¿Restaurar el prompt original?')) return; const { original } = await api('/ellen'); await api('/ellen', 'PUT', { prompt: original }); route(); };
 document.addEventListener('click', (ev) => { const el = ev.target.closest('[data-act]'); if (el && A[el.dataset.act]) guard(A[el.dataset.act])(el); });

@@ -11,6 +11,7 @@ import * as M from '../lib/bot-manager.js';
 import { bannerBuffer } from '../lib/banner.js';
 import { card, bold, rowsText } from '../lib/fmt.js';
 import { getPrompt, setPrompt, defaultPrompt } from '../lib/ellen.js';
+import { getSharkPrompt, setSharkPrompt, DEFAULT_SHARK } from '../lib/sharkprompt.js';
 
 const scrypt = promisify(crypto.scrypt);
 const users = () => db.users.data.list;
@@ -180,6 +181,18 @@ route('POST', '/api/ai', async (c) => {
   const out = await gemini({ system: ellenPrompt({ userName: c.user.name, where: 'la web del panel', owner: c.user.role === 'admin' }), history: hist, text, maxTokens: 400 });
   return { reply: out };
 });
+route('GET', '/api/shark/prompt', () => ({ prompt: getSharkPrompt(), original: DEFAULT_SHARK }), true, true);
+route('PUT', '/api/shark/prompt', (c) => { if (String(c.body.prompt || '').trim().length < 20) throw new Error('El prompt es muy corto.'); setSharkPrompt(c.body.prompt); return { ok: true }; }, true, true);
+route('POST', '/api/shark', async (c) => {
+  const text = String(c.body.text || '').trim().slice(0, 1500);
+  if (!text) throw new Error('Escribe un mensaje.');
+  const { gemini } = await import('../lib/gemini.js');
+  const hist = (Array.isArray(c.body.history) ? c.body.history : []).slice(-8).map((h) => ({ role: h.r === 'u' ? 'user' : 'model', parts: [{ text: String(h.t || '').slice(0, 800) }] }));
+  const owner = c.user.role === 'admin';
+  const who = owner ? 'Quien escribe es Sharky, tu creador (desde la web del panel).' : 'Quien escribe usa la web del panel y NO es Sharky. No des datos internos ni claves.';
+  const out = await gemini({ system: `${getSharkPrompt()}\n${who}`, history: hist, text, key: cfg.sharkKey, maxTokens: 350, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] });
+  return { reply: out };
+});
 route('PATCH', '/api/admin/settings', (c) => { db.meta.data.registration = !!c.body.registration; db.meta.save(); return { registration: db.meta.data.registration }; }, true, true);
 route('GET', '/api/admin/users', () => ({ users: Object.values(users()).map((u) => ({ ...pub(u), bots: Object.values(db.bots.data.list).filter((b) => b.owner === u.id).length })) }), true, true);
 route('DELETE', '/api/admin/users/:id', async (c) => {
@@ -222,7 +235,7 @@ export function startWeb() {
         const out = await r.fn({ req, res, user, body: b, params: r.re.exec(p).groups || {}, ip });
         return Array.isArray(out) ? send(res, out[0], out[1], out[2]) : send(res, 200, out);
       }
-      if (p === '/') { res.writeHead(302, { location: 'https://sharknex-web.vercel.app/', 'cache-control': 'no-store' }); return res.end(); }
+      if (p === '/') return serve(req, res, path.join(PUBLIC, who(req) ? 'app.html' : 'index.html'));
       if (p === '/banner.jpg') return serve(req, res, path.join(ASSETS, 'banner.jpg'), true);
       if (p.startsWith('/uploads/')) { const f = inside(UPLOADS, p.slice(9)); return f ? serve(req, res, f, true) : res.end(); }
       const f = inside(PUBLIC, p.slice(1));
