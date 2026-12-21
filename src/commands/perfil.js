@@ -3,6 +3,7 @@ import { user } from '../lib/eco.js';
 import { cfg } from '../config.js';
 import { num } from '../lib/msg.js';
 import { usageErr, CmdError } from '../lib/errors.js';
+import { runtime, stats } from '../lib/registry.js';
 import { clip, coins } from '../lib/fmt.js';
 
 export const prof = (uid) => (db.profiles.data.list[uid] ||= { name: '', age: '', desc: '', hobby: '' });
@@ -16,6 +17,17 @@ const setter = (key, label, max, title) => ({
   },
 });
 
+const FIELDS = {
+  pronombres: 'Pronombres', cumple: 'Cumpleaños', ciudad: 'Ciudad', color: 'Color favorito', anime: 'Anime favorito',
+  cancion: 'Canción favorita', juego: 'Juego favorito', comida: 'Comida favorita', mascota: 'Mascota',
+  instagram: 'Instagram', frase: 'Frase', estado: 'Estado',
+};
+const limitOf = (k) => (['frase', 'estado'].includes(k) ? 160 : 80);
+
+export const perfilFields = FIELDS;
+
+
+
 export default [
   {
     name: 'perfil', aliases: ['profile', 'yo'], cat: 'perfil', usage: '[@usuario]', desc: 'Tu perfil completo con estadísticas',
@@ -27,17 +39,50 @@ export default [
       const cmds = db.stats.data.user[id] || 0;
       const rango = cmds >= 500 ? 'Leyenda' : cmds >= 150 ? 'Veterano' : cmds >= 40 ? 'Activo' : 'Nuevo';
       const pareja = p.married?.with;
+      const esOwner = id === cfg.ownerNumber;
       let pic; try { pic = await ctx.sock.profilePictureUrl(t, 'image'); } catch { /* sin foto */ }
-      const desc = p.desc ? clip(p.desc, 400) : '—';
       const mentions = [t, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
+      const campos = Object.entries(FIELDS).filter(([k]) => p[k]).map(([k, label]) => [label, clip(p[k], 80)]);
+      const desc = p.desc ? clip(p.desc, 600) : '';
+
+      if (esOwner) {
+        // perfil del creador: marca SHARKNEX, datos del bot y sello de dueño
+        const st = stats();
+        const subs = Object.values(db.bots.data.list).filter((b) => b.type === 'sub').length;
+        const usuarios = Object.keys(db.users.data.list).length;
+        const totalCmds = Object.values(db.stats.data.cmd).reduce((a, b) => a + b, 0);
+        await ctx.card({
+          title: 'SHARKNEX · Creador', image: pic ? { url: pic } : undefined, mentions, forward: true,
+          body: `❀ 👑 ${p.name || 'Sharky'} · Creador y dueño de SHARKNEX${desc ? `\n\n${desc}` : ''}`,
+          rows: [['Usuario', `@${id}`], ...campos, ['Rol', 'Owner (dueño)'], ['Bots en línea', `${st.online} de ${st.total}`],
+            ['Sub bots', subs], ['Usuarios registrados', usuarios], ['Comandos ejecutados', totalCmds], ['Powered by', 'Sharky']],
+        });
+        return;
+      }
       await ctx.card({
         title: 'Perfil', image: pic ? { url: pic } : undefined, mentions, forward: true,
-        body: `❀ ${p.name || (self && ctx.pushName) || 'Sin nombre'}  ·  ${rango}\n\n${desc}`,
+        body: `❀ ${p.name || (self && ctx.pushName) || 'Sin nombre'}  ·  ${rango}${desc ? `\n\n${desc}` : ''}`,
         rows: [['Usuario', `@${id}`], ['Edad', p.age || '—'], ['Pasatiempo', p.hobby || '—'],
           ['Casadx con', pareja ? `@${pareja} desde ${new Date(p.married.since).toLocaleDateString('es')}` : 'nadie 💔'],
-          ['Comandos usados', cmds], ['Monedas', coins(u.cash + u.bank)], ['Waifus', (g?.chars || []).length],
-          ['Owner', id === cfg.ownerNumber ? 'sí' : 'no']],
+          ...campos, ['Comandos usados', cmds], ['Monedas', coins(u.cash + u.bank)], ['Waifus', (g?.chars || []).length]],
       });
+    },
+  },
+  {
+    name: 'setperfil', aliases: ['editarperfil', 'miperfil'], cat: 'perfil', usage: '<campo> <valor>', desc: 'Pon un dato en tu perfil (mira .perfilcampos)',
+    run: async (ctx) => {
+      const [k0, ...rest] = ctx.args; const key = (k0 || '').toLowerCase(); const val = rest.join(' ').trim();
+      if (!FIELDS[key]) throw usageErr('Campo no válido. Mira la lista con .perfilcampos');
+      if (!val) throw usageErr(`Escribe el valor. Ej: .setperfil ${key} ...`);
+      prof(ctx.uid)[key] = clip(val, limitOf(key)); save();
+      await ctx.card({ title: 'Perfil', body: `${FIELDS[key]} guardado.`, rows: [[FIELDS[key], clip(val, limitOf(key))]], forward: true });
+    },
+  },
+  {
+    name: 'perfilcampos', aliases: ['campos'], cat: 'perfil', usage: '', desc: 'Lista de datos que puedes poner en tu perfil',
+    run: async (ctx) => {
+      const lista = Object.entries(FIELDS).map(([k, label]) => `> ✎ *${k}*: ${label}`).join('\n');
+      await ctx.send({ text: `✦ CAMPOS DEL PERFIL\n\n${lista}\n\n> ✎ Ejemplo: *.setperfil color azul*` }, { quoted: ctx.m });
     },
   },
   {
