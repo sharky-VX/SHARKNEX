@@ -87,26 +87,27 @@ async function tiktokSearch(q, n) {
 }
 
 // Descarga un TikTok: tikwm (sin marca de agua); si falla, yt-dlp
-async function tiktokVideo(ctx, u, asCard = true) {
+async function tiktokVideo(ctx, u) {
   let d = null;
   try {
     const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=1`, { timeout: 15000 });
     if (j?.code === 0) d = j.data;
   } catch { /* respaldo */ }
-  const rows = (title, author, dur) => { const r = [['Título', clip(title || 'TikTok', 70)]]; if (author) r.push(['Autor', author]); if (dur) r.push(['Duración', dur]); r.push(['Enlace', u]); return r; };
+  // todo en UN mensaje: el video con la ficha como pie
+  const fichaRows = (title, author, dur) => { const r = [['Título', clip(title || 'TikTok', 70)]]; if (author) r.push(['Autor', author]); if (dur) r.push(['Duración', dur]); r.push(['Enlace', u]); return r; };
   if (d && d.images?.length) {
-    for (const img of d.images.slice(0, 5)) await ctx.send({ image: { url: abs(img) } }, { quoted: ctx.m });
+    for (const img of d.images.slice(0, 5)) await ctx.send({ image: { url: abs(img) }, caption: card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, '') }) }, { quoted: ctx.m });
     return;
   }
   if (d?.hdplay || d?.play) {
-    if (asCard) await ctx.card({ title: 'TikTok', rows: rows(d.title, d.author?.nickname, d.duration ? `${d.duration}s` : ''), foot: false }).catch(() => {});
-    return ctx.send({ video: { url: abs(d.hdplay || d.play) }, mimetype: 'video/mp4', caption: `✦ ${clip(d.title || 'TikTok', 80)}` }, { quoted: ctx.m });
+    const caption = card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, d.duration ? `${d.duration}s` : '') });
+    return ctx.send({ video: { url: abs(d.hdplay || d.play) }, mimetype: 'video/mp4', caption }, { quoted: ctx.m });
   }
   const { file, meta } = await ytdlp(u, 'video');
   try {
     if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El video pesa demasiado para WhatsApp.', 'TIKTOK');
-    if (asCard) await ctx.card({ title: 'TikTok', rows: rows(meta.title, meta.uploader, meta.duration), foot: false }).catch(() => {});
-    await ctx.send({ video: fs.readFileSync(file), mimetype: 'video/mp4', caption: `✦ ${clip(meta.title || 'TikTok', 80)}` }, { quoted: ctx.m });
+    const caption = card({ title: 'TikTok', rows: fichaRows(meta.title, meta.uploader, meta.duration) });
+    await ctx.send({ video: fs.readFileSync(file), mimetype: 'video/mp4', caption }, { quoted: ctx.m });
   } finally { rm(file); }
 }
 
@@ -131,7 +132,7 @@ async function tiktoksearch(ctx) {
   const urls = await tiktokSearch(q, n);
   if (!urls.length) throw new CmdError('No encontré videos de TikTok con esa búsqueda.', 'TIKTOK');
   await ctx.card({ title: 'TikTok', rows: [['Búsqueda', clip(q, 60)], ['Videos', urls.length]], foot: false }).catch(() => {});
-  for (const u of urls) await tiktokVideo(ctx, u, false).catch(() => {});
+  for (const u of urls) await tiktokVideo(ctx, u).catch(() => {});
 }
 
 // ───────── Pinterest ─────────

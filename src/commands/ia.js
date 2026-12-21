@@ -4,6 +4,7 @@ import { ellenPrompt } from '../lib/ellen.js';
 import { waFormat } from '../lib/fmt.js';
 import { usageErr } from '../lib/errors.js';
 import { webpToPng } from '../lib/media.js';
+import { ellenSticker, wantsSticker } from '../lib/ellenstickers.js';
 
 const mem = new Map(); // memoria corta por bot+chat+usuario
 const TTL = 2 * 60 * 60 * 1000;
@@ -45,6 +46,16 @@ export default [
       const out = waFormat(await gemini({ system: system(ctx), history: image ? [] : history(ctx), text: q, image, maxTokens: 400 }));
       if (!image) remember(ctx, q, out);
       await plain(ctx, out);
+      // stickers: si lo piden, o de vez en cuando como reacción
+      if (!image && (wantsSticker(q) || Math.random() < 0.08)) {
+        const w = await ellenSticker({ text: q, pack: 'SHARKNEX', author: `SHARKNEX ° ${ctx.pushName || ctx.uid}` }).catch(() => null);
+        if (w) await ctx.send({ sticker: w }, { quoted: ctx.m });
+      }
+      // stickers cuando te responden a Ellen con un sticker o una imagen
+      if (image && media?.kind === 'sticker' && Math.random() < 0.5) {
+        const w = await ellenSticker({ text: q }).catch(() => null);
+        if (w) await ctx.send({ sticker: w }, { quoted: ctx.m });
+      }
     },
   },
   {
