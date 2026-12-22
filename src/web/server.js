@@ -215,6 +215,10 @@ const inside = (root, rel) => { const p = path.join(root, path.normalize(rel).re
 export function startWeb() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'); const p = url.pathname;
+    if (process.env.DISABLE_WEB_UI === 'true' && !p.startsWith('/api/') && !p.startsWith('/uploads/')) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('La interfaz web está alojada en Vercel.');
+    }
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'");
