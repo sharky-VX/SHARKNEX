@@ -35,7 +35,7 @@ $('f').onsubmit = async (ev) => {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || ''), { status: r.status });
-    location.replace('/app.html');
+    location.href = '/';
   } catch (e) {
     $('e').textContent = explain(e.message, e.status);
     $('go').disabled = false; $('go').textContent = reg ? 'Crear cuenta' : 'Entrar';
@@ -55,7 +55,7 @@ $('f').onsubmit = async (ev) => {
       callback: async (resp) => {
         $('gmsg').textContent = '';
         const r = await fetch('/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ credential: resp.credential }) });
-        if (r.ok) location.replace('/app.html'); else $('gmsg').textContent = (await r.json().catch(() => ({}))).error || 'No se pudo entrar con Google.';
+        if (r.ok) location.href = '/'; else $('gmsg').textContent = (await r.json().catch(() => ({}))).error || 'No se pudo entrar con Google.';
       },
     });
     window.google.accounts.id.renderButton($('gbtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });

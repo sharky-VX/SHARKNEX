@@ -14,18 +14,28 @@ export default [
   {
     name: 'roll', aliases: ['rw', 'tirar'], cat: 'gacha', usage: '', desc: 'Invoca un personaje al azar (cada 90 s)',
     run: async (ctx) => {
-      const g = G(ctx.uid); cooldown(g.lastRoll, 90e3);
-      const c = await take(new Set(Object.keys(db.gacha.data.claimed)));
-      if (!c) throw new CmdError('Las invocaciones están saturadas. Prueba en unos segundos.', 'GACHA');
-      g.lastRoll = Date.now(); db.gacha.save();
-      const sent = await ctx.card({
-        title: 'Gacha', image: { url: c.img }, foot: false,
-        rows: [['Nombre', c.name], ['Rareza', c.rarity], ['Valor', coins(c.value)], ['Favoritos', nf(c.fav)], ['Ficha', c.url]],
-        body: 'Responde a este mensaje con *claim* para quedártelo.',
-      });
-      const e = { c, t: Date.now() };
-      if (sent?.key?.id) { rolls.set(sent.key.id, e); if (rolls.size > 300) rolls.delete(rolls.keys().next().value); }
-      lastBy.set(ctx.uid, e);
+      try {
+        const g = G(ctx.uid);
+        const wait = g.lastRoll + 90e3 - Date.now();
+        if (wait > 0) throw new CmdError(`Espera ${Math.ceil(wait / 1000)} s para volver a tirar.`, 'GACHA');
+        const c = await take(new Set(Object.keys(db.gacha.data.claimed)));
+        if (!c) throw new CmdError('No pude sacar una waifu ahora. Intenta de nuevo.', 'GACHA');
+        g.lastRoll = Date.now(); db.gacha.save();
+        const rows = [['Nombre', c.name], ['Rareza', c.rarity], ['Valor', coins(c.value)]];
+        const body = 'Responde a este mensaje con *claim* para quedártelo.';
+        let sent;
+        try {
+          sent = await ctx.card({ title: 'Gacha', rows, body, image: { url: c.img }, foot: false });
+        } catch {
+          sent = await ctx.send({ text: `✦ GACHA\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}\n\n${body}` }, { quoted: ctx.m });
+        }
+        const e = { c, t: Date.now() };
+        if (sent?.key?.id) { rolls.set(sent.key.id, e); if (rolls.size > 300) rolls.delete(rolls.keys().next().value); }
+        lastBy.set(ctx.uid, e);
+      } catch (err) {
+        if (err.user) throw err;
+        await ctx.send({ text: `✦ Error en .rw\n> ✎ ${String(err?.message || err).slice(0, 160)}` }, { quoted: ctx.m });
+      }
     },
   },
   {
