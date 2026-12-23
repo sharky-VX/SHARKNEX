@@ -96,6 +96,17 @@ async function tiktokPhotos(u) {
   return urls.slice(0, 5);
 }
 
+// Publicación de fotos: se manda como álbum (como Pinterest) y el audio aparte
+async function sendPhotoPost(ctx, urls, caption, musicUrl) {
+  const bufs = (await Promise.all(urls.map((x) => getBuf(x, { timeout: 12000 }).catch(() => null)))).filter((b) => b && b.length > 500);
+  if (bufs.length) await sendAlbum(ctx.sock, ctx.chat, bufs, { caption, quoted: ctx.m });
+  if (musicUrl) {
+    const audio = await getBuf(musicUrl, { timeout: 15000 }).catch(() => null);
+    if (audio && audio.length > 500) await ctx.send({ audio, mimetype: 'audio/mp4', fileName: 'audio.m4a' }, { quoted: ctx.m });
+  }
+  return bufs.length > 0;
+}
+
 // Descarga un TikTok: tikwm (sin marca de agua); si falla, yt-dlp
 async function tiktokVideo(ctx, u) {
   let d = null;
@@ -106,7 +117,8 @@ async function tiktokVideo(ctx, u) {
   // todo en UN mensaje: el video con la ficha como pie
   const fichaRows = (title, author, dur) => { const r = [['Título', clip(title || 'TikTok', 70)]]; if (author) r.push(['Autor', author]); if (dur) r.push(['Duración', dur]); r.push(['Enlace', u]); return r; };
   if (d && d.images?.length) {
-    for (const img of d.images.slice(0, 5)) await ctx.send({ image: { url: abs(img) }, caption: card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, '') }) }, { quoted: ctx.m });
+    const cap = card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, '') });
+    await sendPhotoPost(ctx, d.images.slice(0, 10).map(abs), cap, d.music ? abs(d.music) : null);
     return;
   }
   if (d?.hdplay || d?.play) {
@@ -115,10 +127,9 @@ async function tiktokVideo(ctx, u) {
   }
   const fotos = await tiktokPhotos(u);
   if (fotos.length) {
-    for (const f of fotos) {
-      const buf = await getBuf(f, { timeout: 12000 }).catch(() => null);
-      if (buf && buf.length > 500) await ctx.send({ image: buf, caption: card({ title: 'TikTok', rows: fichaRows('Fotos', '', '') }) }, { quoted: ctx.m });
-    }
+    const html = await getText(u, { timeout: 15000 }).catch(() => '');
+    const music = html.match(/"playUrl":"(https:[^"]+)"/)?.[1]?.replace(/\\u002F/g, '/');
+    await sendPhotoPost(ctx, fotos, card({ title: 'TikTok', rows: fichaRows('Fotos', '', '') }), music || null);
     return;
   }
   const { file, meta } = await ytdlp(u, 'video');
