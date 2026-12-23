@@ -3,7 +3,7 @@ import yts from 'yt-search';
 import { cfg } from '../config.js';
 import { getJson, getText, getBuf } from '../lib/http.js';
 import { usageErr, CmdError } from '../lib/errors.js';
-import { ytdlp, rm } from '../lib/media.js';
+import { ytdlp, rm, ffmpeg, tmpFile } from '../lib/media.js';
 import { clip, nf, card } from '../lib/fmt.js';
 import { imageSearch } from '../lib/imgsearch.js';
 import { findAudio } from '../lib/musicfind.js';
@@ -101,8 +101,17 @@ async function sendPhotoPost(ctx, urls, caption, musicUrl) {
   const bufs = (await Promise.all(urls.map((x) => getBuf(x, { timeout: 12000 }).catch(() => null)))).filter((b) => b && b.length > 500);
   if (bufs.length) await sendAlbum(ctx.sock, ctx.chat, bufs, { caption, quoted: ctx.m });
   if (musicUrl) {
-    const audio = await getBuf(musicUrl, { timeout: 15000 }).catch(() => null);
-    if (audio && audio.length > 500) await ctx.send({ audio, mimetype: 'audio/mp4', fileName: 'audio.m4a' }, { quoted: ctx.m });
+    const raw = await getBuf(musicUrl, { timeout: 15000 }).catch(() => null);
+    if (raw && raw.length > 500) {
+      // se convierte a MP3 estándar para que WhatsApp lo reproduzca siempre
+      const inp = tmpFile('bin'); const out = tmpFile('mp3');
+      fs.writeFileSync(inp, raw);
+      try {
+        await ffmpeg(['-i', inp, '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', '-ac', '2', out]);
+        const mp3 = fs.readFileSync(out);
+        if (mp3.length > 500) await ctx.send({ audio: mp3, mimetype: 'audio/mpeg', fileName: 'audio.mp3' }, { quoted: ctx.m });
+      } catch { /* sin audio convertible */ } finally { rm(inp, out); }
+    }
   }
   return bufs.length > 0;
 }
