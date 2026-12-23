@@ -6,16 +6,22 @@ import { usageErr, CmdError } from '../lib/errors.js';
 import { num } from '../lib/msg.js';
 
 // Ficha decorada de la waifu que sale en .rw
+import { randomWaifu } from '../lib/waifusrc.js';
+
 const RARE = { 'Común': '⚪', 'Raro': '🔵', 'Épico': '🟣', 'Legendario': '🟡' };
 const fichaWaifu = (c, { claimed = false } = {}) => [
   `✦ *GACHA* · ${RARE[c.rarity] || '⚪'} ${c.rarity}`,
   '',
   `❀ *${c.name}*`,
+  `> ✎ Anime: *${c.anime || '—'}*`,
+  `> ✎ Género: *${c.gender || '—'}*`,
+  `> ✎ Favoritos: *${(c.fav || 0).toLocaleString('es')}*`,
   `> ✎ Valor: *${coins(c.value)}*`,
   `> ✎ Estado: *${claimed ? 'reclamada' : 'libre'}*`,
+  c.desc ? `\n${c.desc}${c.desc.length >= 220 ? '…' : ''}` : '',
   '',
   claimed ? '' : '> ✎ Responde a este mensaje con *claim* para quedártela',
-].filter((l) => l !== undefined).join('\n');
+].filter((l) => l !== '' || true).join('\n').replace(/\n{3,}/g, '\n\n');
 
 const G = (uid) => (db.gacha.data.users[uid] ||= { chars: [], lastRoll: 0 });
 const rolls = new Map(); // id del mensaje -> { c, t }
@@ -30,9 +36,7 @@ export default [
         const g = G(ctx.uid);
         const wait = g.lastRoll + 90e3 - Date.now();
         if (wait > 0) throw new CmdError(`Espera ${Math.ceil(wait / 1000)} s para volver a tirar.`, 'GACHA');
-        const c = await take(new Set(Object.keys(db.gacha.data.claimed)));
-        if (!c) throw new CmdError('No pude sacar una waifu ahora. Intenta de nuevo.', 'GACHA');
-        if (!c.img) c.img = null;
+        const c = await randomWaifu();
         g.lastRoll = Date.now(); db.gacha.save();
         const texto = fichaWaifu(c);
         let sent;
