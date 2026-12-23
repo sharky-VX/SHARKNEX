@@ -5,6 +5,18 @@ import { coins, nf } from '../lib/fmt.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { num } from '../lib/msg.js';
 
+// Ficha decorada de la waifu que sale en .rw
+const RARE = { 'Común': '⚪', 'Raro': '🔵', 'Épico': '🟣', 'Legendario': '🟡' };
+const fichaWaifu = (c, { claimed = false } = {}) => [
+  `✦ *GACHA* · ${RARE[c.rarity] || '⚪'} ${c.rarity}`,
+  '',
+  `❀ *${c.name}*`,
+  `> ✎ Valor: *${coins(c.value)}*`,
+  `> ✎ Estado: *${claimed ? 'reclamada' : 'libre'}*`,
+  '',
+  claimed ? '' : '> ✎ Responde a este mensaje con *claim* para quedártela',
+].filter((l) => l !== undefined).join('\n');
+
 const G = (uid) => (db.gacha.data.users[uid] ||= { chars: [], lastRoll: 0 });
 const rolls = new Map(); // id del mensaje -> { c, t }
 const lastBy = new Map(); // uid -> { c, t }
@@ -22,13 +34,14 @@ export default [
         if (!c) throw new CmdError('No pude sacar una waifu ahora. Intenta de nuevo.', 'GACHA');
         if (!c.img) c.img = null;
         g.lastRoll = Date.now(); db.gacha.save();
-        const rows = [['Nombre', c.name], ['Rareza', c.rarity], ['Valor', coins(c.value)]];
-        const body = 'Responde a este mensaje con *claim* para quedártelo.';
+        const texto = fichaWaifu(c);
         let sent;
         try {
-          sent = c.img ? await ctx.card({ title: 'Gacha', rows, body, image: { url: c.img }, foot: false }) : await ctx.send({ text: `✦ GACHA\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}\n\n${body}` }, { quoted: ctx.m });
+          sent = c.img
+            ? await ctx.send({ image: { url: c.img }, caption: texto }, { quoted: ctx.m })
+            : await ctx.send({ text: texto }, { quoted: ctx.m });
         } catch {
-          sent = await ctx.send({ text: `✦ GACHA\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}\n\n${body}` }, { quoted: ctx.m });
+          sent = await ctx.send({ text: texto }, { quoted: ctx.m });
         }
         const e = { c, t: Date.now() };
         if (sent?.key?.id) { rolls.set(sent.key.id, e); if (rolls.size > 300) rolls.delete(rolls.keys().next().value); }
