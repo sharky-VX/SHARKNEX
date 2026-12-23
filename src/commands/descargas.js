@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import yts from 'yt-search';
 import { cfg } from '../config.js';
-import { getJson, getText } from '../lib/http.js';
+import { getJson, getText, getBuf } from '../lib/http.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { ytdlp, rm } from '../lib/media.js';
 import { clip, nf, card } from '../lib/fmt.js';
@@ -75,15 +75,25 @@ const abs = (u) => (u?.startsWith('/') ? `https://www.tikwm.com${u}` : u);
 // Búsqueda: primero la API de tikwm; si falla, se buscan enlaces de TikTok en Bing
 async function tiktokSearch(q, n) {
   const out = [];
-  const s = await getJson(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(q)}&count=${n}&cursor=0`, { timeout: 12000 }).catch(() => null);
-  for (const v of s?.data?.videos || []) out.push(`https://www.tiktok.com/@${v.author?.unique_id}/video/${v.video_id}`);
-  if (out.length >= n) return out.slice(0, n);
-  const html = await getText(`https://www.bing.com/search?q=${encodeURIComponent(`tiktok ${q}`)}`, { timeout: 12000 }).catch(() => '');
-  for (const m of html.matchAll(/https?:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/video\/\d+/g)) {
-    if (!out.includes(m[0])) out.push(m[0]);
+  const add = (u) => { if (u && !out.includes(u) && out.length < n) out.push(u); };
+  const s1 = await getJson(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(q)}&count=${n}&cursor=0`, { timeout: 12000 }).catch(() => null);
+  for (const v of s1?.data?.videos || []) add(`https://www.tiktok.com/@${v.author?.unique_id}/video/${v.video_id}`);
+  if (out.length >= n) return out;
+  const re = /https?:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/(?:video|photo)\/\d+/g;
+  for (const url of [`https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:tiktok.com ${q}`)}`, `https://www.bing.com/search?q=${encodeURIComponent(`tiktok ${q}`)}`]) {
+    const html = await getText(url, { timeout: 12000 }).catch(() => '');
+    for (const m of html.matchAll(re)) add(decodeURIComponent(m[0]).replace(/&amp;/g, '&'));
     if (out.length >= n) break;
   }
-  return out.slice(0, n);
+  return out;
+}
+
+// Fotos de una publicación de imágenes: se leen de la página de TikTok
+async function tiktokPhotos(u) {
+  const html = await getText(u, { timeout: 15000 }).catch(() => '');
+  const urls = [];
+  for (const m of html.matchAll(/"imageURL":\{"urlList":\["(https:[^"]+)"/g)) { const x = m[1].replace(/\\u002F/g, '/').replace(/\\\//g, '/'); if (!urls.includes(x)) urls.push(x); }
+  return urls.slice(0, 5);
 }
 
 // Descarga un TikTok: tikwm (sin marca de agua); si falla, yt-dlp
@@ -102,6 +112,14 @@ async function tiktokVideo(ctx, u) {
   if (d?.hdplay || d?.play) {
     const caption = card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, d.duration ? `${d.duration}s` : '') });
     return ctx.send({ video: { url: abs(d.hdplay || d.play) }, mimetype: 'video/mp4', caption }, { quoted: ctx.m });
+  }
+  const fotos = await tiktokPhotos(u);
+  if (fotos.length) {
+    for (const f of fotos) {
+      const buf = await getBuf(f, { timeout: 12000 }).catch(() => null);
+      if (buf && buf.length > 500) await ctx.send({ image: buf, caption: card({ title: 'TikTok', rows: fichaRows('Fotos', '', '') }) }, { quoted: ctx.m });
+    }
+    return;
   }
   const { file, meta } = await ytdlp(u, 'video');
   try {
