@@ -7,6 +7,7 @@ import { ytdlp, rm } from '../lib/media.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { coins, clip } from '../lib/fmt.js';
 import { num } from '../lib/msg.js';
+import { sendImg } from '../lib/imgsend.js';
 
 const G = (uid) => (db.gacha.data.users[uid] ||= { chars: [], lastRoll: 0 });
 const rnd = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
@@ -41,13 +42,16 @@ export default [
   },
   // ───── Gacha ─────
   {
-    name: 'buscarpj', aliases: ['findpj', 'pjbuscar'], cat: 'gacha', usage: '<nombre>', desc: 'Busca un personaje de anime',
+    name: 'buscarpj', aliases: ['findpj', 'pjbuscar'], cat: 'gacha', usage: '<nombre>', desc: 'Busca un personaje de anime (con foto)',
     run: async (ctx) => {
       if (!ctx.text) throw usageErr('Escribe el nombre del personaje.');
-      const j = await getJson(`https://api.jikan.moe/v4/characters?q=${encodeURIComponent(ctx.text)}&limit=1`).catch(() => null);
-      const d = j?.data?.[0];
-      if (!d) throw new CmdError('No encontré ese personaje.', 'GACHA');
-      await ctx.card({ title: 'Personaje', rows: [['Nombre', d.name], ['Favoritos', d.favorites ?? 0], ['Ficha', d.url]], image: { url: d.images?.jpg?.image_url } });
+      const r = await fetch('https://graphql.anilist.co', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: 'query($s:String){ Character(search:$s){ name{full} image{large} favourites gender description(asHtml:false) media(perPage:1){nodes{title{romaji}}} } }', variables: { s: ctx.text } }),
+        signal: AbortSignal.timeout(8000) }).then((x) => x.json()).catch(() => null);
+      const d = r?.data?.Character;
+      if (!d) throw new CmdError(`No encontré a "${ctx.text}". Prueba con el nombre completo en inglés o japonés.`, 'GACHA');
+      const desc = String(d.description || '').replace(/<[^>]+>|__|~!|!~/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      await sendImg(ctx, d.image?.large, `✦ *PERSONAJE*\n\n❀ *${d.name?.full || ctx.text}*\n> ✎ Anime: *${d.media?.nodes?.[0]?.title?.romaji || '—'}*\n> ✎ Género: *${d.gender || '—'}*\n> ✎ Favoritos: *${(d.favourites || 0).toLocaleString('es')}*${desc ? `\n\n${desc}${desc.length >= 200 ? '…' : ''}` : ''}`, { quoted: ctx.m });
     },
   },
   {

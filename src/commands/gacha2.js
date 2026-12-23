@@ -4,6 +4,7 @@ import { take } from '../lib/charpool.js';
 import { coins, clip } from '../lib/fmt.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { num } from '../lib/msg.js';
+import { sendImg } from '../lib/imgsend.js';
 
 const G = (uid) => (db.gacha.data.users[uid] ||= { chars: [], lastRoll: 0 });
 const SHOP_TTL = 6 * 3600e3;
@@ -42,7 +43,7 @@ export default [
       G(ctx.uid).chars.push({ id: c.id, name: c.name, img: c.img, rarity: c.rarity, value: c.value });
       db.gacha.data.claimed[c.id] = ctx.uid;
       s.items.splice(i, 1); db.gacha.save();
-      await ctx.send({ image: { url: c.img }, caption: `✦ COMPRADA\n\n> ✎ ${c.name}\n> ✎ Rareza: *${c.rarity}*\n> ✎ Pagaste: *${coins(c.price)}*` }, { quoted: ctx.m });
+      await sendImg(ctx, c.img, `✦ COMPRADA\n\n> ✎ ${c.name}\n> ✎ Rareza: *${c.rarity}*\n> ✎ Pagaste: *${coins(c.price)}*`, { quoted: ctx.m });
     },
   },
   {
@@ -62,7 +63,7 @@ export default [
       db.gacha.save();
       if (!got.length) { u.cash += SOBRE_PRICE; saveEco(); throw new CmdError('No pude abrir el sobre. Te devolví las monedas.', 'SOBRE'); }
       const best = [...got].sort((a, b) => b.value - a.value)[0];
-      await ctx.send({ image: { url: best.img }, caption: `✦ SOBRE ABIERTO\n\n${got.map((c) => `> ✎ ${clip(c.name, 30)} · ${c.rarity}`).join('\n')}` }, { quoted: ctx.m });
+      await sendImg(ctx, best.img, `✦ SOBRE ABIERTO\n\n${got.map((c) => `> ✎ ${clip(c.name, 30)} · ${c.rarity}`).join('\n')}`, { quoted: ctx.m });
     },
   },
   {

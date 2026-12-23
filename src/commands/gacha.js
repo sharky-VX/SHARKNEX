@@ -7,6 +7,7 @@ import { num } from '../lib/msg.js';
 
 // Ficha decorada de la waifu que sale en .rw
 import { randomWaifu } from '../lib/waifusrc.js';
+import { sendImg } from '../lib/imgsend.js';
 
 const RARE = { 'Común': '⚪', 'Raro': '🔵', 'Épico': '🟣', 'Legendario': '🟡' };
 const fichaWaifu = (c, { claimed = false } = {}) => [
@@ -42,7 +43,7 @@ export default [
         let sent;
         try {
           sent = c.img
-            ? await ctx.send({ image: { url: c.img }, caption: texto }, { quoted: ctx.m })
+            ? await sendImg(ctx, c.img, texto, { quoted: ctx.m })
             : await ctx.send({ text: texto }, { quoted: ctx.m });
         } catch {
           sent = await ctx.send({ text: texto }, { quoted: ctx.m });
