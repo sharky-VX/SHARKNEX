@@ -31,12 +31,14 @@ export async function fill() {
 
 // Respaldo: si la fuente de personajes falla, se manda una waifu con imagen de waifu.pics
 export async function fallbackChar() {
-  const j = await getJson('https://api.waifu.pics/sfw/waifu', { timeout: 8000 }).catch(() => null);
-  if (!j?.url) return null;
+  // imagen: waifu.pics o nekos.best; si ambas fallan, la waifu sale sin imagen (en texto)
+  const j = await getJson('https://api.waifu.pics/sfw/waifu', { timeout: 6000 }).catch(() => null);
+  const n = await getJson('https://nekos.best/api/v2/neko', { timeout: 6000 }).catch(() => null);
+  const img = j?.url || n?.results?.[0]?.url || null;
   const id = `w${Date.now().toString(36)}${Math.floor(Math.random() * 999)}`;
   const names = ['Aiko', 'Yuki', 'Hana', 'Sora', 'Rin', 'Mio', 'Kaede', 'Luna', 'Nagi', 'Ren', 'Momo', 'Akane'];
   const nm = `${names[Math.floor(Math.random() * names.length)]} #${id.slice(-4).toUpperCase()}`;
-  return { id, name: nm, img: j.url, url: '', fav: 0, rarity: 'Común', value: 150 };
+  return { id, name: nm, img, url: '', fav: 0, rarity: 'Común', value: 150 };
 }
 
 export async function take(excludeIds = new Set()) {

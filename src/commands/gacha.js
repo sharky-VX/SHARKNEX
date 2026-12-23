@@ -20,12 +20,13 @@ export default [
         if (wait > 0) throw new CmdError(`Espera ${Math.ceil(wait / 1000)} s para volver a tirar.`, 'GACHA');
         const c = await take(new Set(Object.keys(db.gacha.data.claimed)));
         if (!c) throw new CmdError('No pude sacar una waifu ahora. Intenta de nuevo.', 'GACHA');
+        if (!c.img) c.img = null;
         g.lastRoll = Date.now(); db.gacha.save();
         const rows = [['Nombre', c.name], ['Rareza', c.rarity], ['Valor', coins(c.value)]];
         const body = 'Responde a este mensaje con *claim* para quedártelo.';
         let sent;
         try {
-          sent = await ctx.card({ title: 'Gacha', rows, body, image: { url: c.img }, foot: false });
+          sent = c.img ? await ctx.card({ title: 'Gacha', rows, body, image: { url: c.img }, foot: false }) : await ctx.send({ text: `✦ GACHA\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}\n\n${body}` }, { quoted: ctx.m });
         } catch {
           sent = await ctx.send({ text: `✦ GACHA\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}\n\n${body}` }, { quoted: ctx.m });
         }
