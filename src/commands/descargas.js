@@ -8,6 +8,7 @@ import { clip, nf, card } from '../lib/fmt.js';
 import { imageSearch } from '../lib/imgsearch.js';
 import { findAudio } from '../lib/musicfind.js';
 import { sendAlbum } from '../lib/album.js';
+import { isAnimatedWebp } from '../lib/ssaudio.js';
 
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/i;
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(s || '');
@@ -99,7 +100,19 @@ async function tiktokPhotos(u) {
 // Publicación de fotos: se manda como álbum (como Pinterest) y el audio aparte
 async function sendPhotoPost(ctx, urls, caption, musicUrl) {
   const bufs = (await Promise.all(urls.map((x) => getBuf(x, { timeout: 12000 }).catch(() => null)))).filter((b) => b && b.length > 500);
-  if (bufs.length) await sendAlbum(ctx.sock, ctx.chat, bufs, { caption, quoted: ctx.m });
+  // imágenes animadas (WebP con movimiento) se mandan como video para conservar el movimiento
+  const fijas = []; let enviado = false;
+  for (const b of bufs) {
+    if (isAnimatedWebp(b)) {
+      const inp = tmpFile('webp'); const out = tmpFile('mp4');
+      fs.writeFileSync(inp, b);
+      try {
+        await ffmpeg(['-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', out], { timeout: 120000 });
+        await ctx.send({ video: fs.readFileSync(out), mimetype: 'video/mp4', caption }, { quoted: ctx.m }); enviado = true;
+      } catch { fijas.push(b); } finally { rm(inp, out); }
+    } else fijas.push(b);
+  }
+  if (fijas.length) await sendAlbum(ctx.sock, ctx.chat, fijas, { caption: enviado ? undefined : caption, quoted: ctx.m });
   if (musicUrl) {
     const raw = await getBuf(musicUrl, { timeout: 15000 }).catch(() => null);
     if (raw && raw.length > 500) {

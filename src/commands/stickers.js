@@ -34,7 +34,22 @@ export default [
       const { ytdlp, rm } = await import('../lib/media.js');
       const link = (ctx.text || '').match(/https?:\/\/\S+/)?.[0];
       let buf; let file;
-      if (link && /tiktok\.com|vt\.tiktok/i.test(link)) { file = (await ytdlp(link, 'video')).file; buf = fs.readFileSync(file); }
+      if (link && /tiktok\.com|vt\.tiktok/i.test(link)) {
+        const { ttPhotos } = await import('../lib/ttphotos.js');
+        const { isAnimatedWebp } = await import('../lib/ssaudio.js');
+        const { images } = await ttPhotos(link);
+        if (images.length) {
+          const { pack, author } = meta(ctx);
+          const { getBuf } = await import('../lib/http.js');
+          const bufs = (await Promise.all(images.slice(0, 5).map((x) => getBuf(x, { timeout: 12000 }).catch(() => null)))).filter((b) => b && b.length > 500);
+          if (!bufs.length) throw new CmdError('No pude descargar las imágenes de ese TikTok.', 'SS');
+          for (const b of bufs) {
+            const anim = isAnimatedWebp(b);
+            const w = await toWebp(b, { animated: anim, pack, author, seconds: 6 });
+            await ctx.send({ sticker: w }, { quoted: ctx.m });
+          }
+          return;
+        } file = (await ytdlp(link, 'video')).file; buf = fs.readFileSync(file); }
       else {
         const media = ctx.media(['video']);
         if (!media) throw usageErr('Responde a un video (máx. 30 s) o pega un enlace de TikTok.');
