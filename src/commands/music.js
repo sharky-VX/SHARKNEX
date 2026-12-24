@@ -29,6 +29,24 @@ async function sendTrack(ctx, { title, artist, album, duration, link, source, im
 
 export default [
   {
+    name: 'audius', aliases: ['audiusmusic'], cat: 'descargas', usage: '<nombre de la canción>', desc: 'Descarga música gratis de Audius (sin clave)',
+    run: async (ctx) => {
+      const q = (ctx.text || '').trim();
+      if (!q) throw usageErr('Escribe el nombre de la canción. Ej: .audius nombre');
+      const APP = 'SHARKNEX';
+      const r = await fetch(`https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP}`, { signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => null);
+      const t = r?.data?.[0];
+      if (!t) throw new CmdError(`No encontré "${q}" en Audius.`, 'AUDIUS');
+      const stream = `https://api.audius.co/v1/tracks/${t.id}/stream?app_name=${APP}`;
+      const buf = await getBuf(stream, { timeout: 60000 }).catch(() => null);
+      if (!buf || buf.length < 2000) throw new CmdError('No pude descargar esa canción de Audius.', 'AUDIUS');
+      const artist = t.user?.name || '—';
+      const cap = `✦ *AUDIUS*\n> ✎ Título: *${t.title}*\n> ✎ Artista: *${artist}*\n> ✎ Duración: *${Math.round((t.duration || 0) / 60)} min*\n> ✎ Enlace: ${t.permalink ? `https://audius.co${t.permalink}` : '—'}`;
+      await ctx.send({ image: t.artwork?.['480x480'] ? await getBuf(t.artwork['480x480']).catch(() => null) : undefined, caption: cap }, { quoted: ctx.m }).catch(() => ctx.send({ text: cap }, { quoted: ctx.m }));
+      await ctx.send({ audio: buf, mimetype: 'audio/mpeg', fileName: `${t.title}.mp3` }, { quoted: ctx.m });
+    },
+  },
+  {
     name: 'musica', aliases: ['cancion', 'mp3', 'bajarmusica'], cat: 'descargas', usage: '<nombre o enlace>', desc: 'Canción completa, rápida (YouTube y SoundCloud a la vez)',
     run: async (ctx) => {
       const raw = (ctx.text || ctx.quoted?.text || '').trim();
