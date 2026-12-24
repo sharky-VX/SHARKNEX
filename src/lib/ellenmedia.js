@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { ffmpeg, tmpFile, rm } from './media.js';
 import { cfg } from '../config.js';
+import { findAudio } from './musicfind.js';
 
 // Formato real por los primeros bytes (evita errores con stickers y GIFs)
 export function realExt(buf) {
@@ -44,4 +45,15 @@ export async function recognizeSong(buf) {
     const link = hit.song_link || hit.apple_music?.url || hit.spotify?.external_urls?.spotify || '';
     return { title: hit.title, artist: hit.artist, album: hit.album || '', cover, link, year: (hit.release_date || '').slice(0, 4) };
   } catch { return null; } finally { rm(inp, out); }
+}
+
+// Canción completa tras reconocerla (la búsqueda corre a la vez que la ficha se manda)
+export async function fullTrack(ctx, hit) {
+  const q = `${hit.artist || ''} ${hit.title || ''}`.trim();
+  if (!q) return;
+  const got = await findAudio(q).catch(() => null);
+  if (!got?.file) return;
+  try {
+    await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${q}.m4a` }, { quoted: ctx.m });
+  } finally { fs.rm(got.file, { force: true }, () => {}); }
 }

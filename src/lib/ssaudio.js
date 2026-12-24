@@ -62,3 +62,13 @@ export async function buildOpus(buf, sec) {
   }
   return null;
 }
+
+// Sticker estático -> animación de `sec` segundos (para poder llevar audio)
+export async function staticToAnim(buf, ext = 'webp', sec = 10) {
+  const inp = tmpFile(ext); const out = tmpFile('webp');
+  fs.writeFileSync(inp, buf);
+  try {
+    await ffmpeg(['-loop', '1', '-t', String(sec), '-i', inp, '-vf', 'fps=10,scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba', '-c:v', 'libwebp', '-q:v', '60', '-loop', '0', '-an', out], { timeout: 120000 });
+    return fs.readFileSync(out);
+  } finally { rm(inp, out); }
+}

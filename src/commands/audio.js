@@ -42,17 +42,25 @@ export default [
     },
   },
   {
-    name: 'sa', aliases: ['stickeraudio', 'saud', 'setstickeraudio'], cat: 'stickers', usage: '(responde a sticker, imagen o video)', desc: 'Pone el audio guardado con .s3 en un sticker',
+    name: 'sa', aliases: ['stickeraudio', 'saud', 'setstickeraudio'], cat: 'stickers', usage: '(responde a cualquier sticker, imagen o video)', desc: 'Pone el audio guardado con .s3 en cualquier sticker',
     run: async (ctx) => {
       const opus = loadAudio(ctx.uid);
       if (!opus) throw new CmdError('No tienes audio guardado. Primero responde a un video o audio con .s3', 'AUDIO');
       const media = ctx.media(['sticker', 'image', 'video']);
       if (!media) throw usageErr('Responde a un sticker, imagen o video.');
       const buf = await media.download();
-      const { buildAnimated, sendSoundSticker } = await import('../lib/ssaudio.js');
-      let webp = media.kind === 'sticker' ? buf : await toWebp(buf, { animated: media.kind === 'video', pack: cfg.brand, author: cfg.ownerName, seconds: 30 });
-      if (media.kind === 'video') webp = await buildAnimated(buf, Math.min(30, media.seconds || 30)).catch(() => webp);
-      await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, Math.min(30, media.seconds || 30));
+      const { buildAnimated, sendSoundSticker, isAnimatedWebp, staticToAnim, probeSec } = await import('../lib/ssaudio.js');
+      const sec = Math.min(30, await probeSec(opus).catch(() => 10));
+      let webp;
+      if (media.kind === 'video') {
+        webp = await buildAnimated(buf, Math.min(30, media.seconds || 30)).catch(() => null) || await toWebp(buf, { animated: true, pack: cfg.brand, author: cfg.ownerName, seconds: 10 });
+      } else if (media.kind === 'sticker' && isAnimatedWebp(buf)) {
+        webp = buf;
+      } else {
+        // sticker o imagen estática: se convierte en una animación de 10 s para que lleve audio
+        webp = await staticToAnim(buf, media.kind === 'sticker' ? 'webp' : 'jpg', 10);
+      }
+      await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, sec);
     },
   },
 ];
