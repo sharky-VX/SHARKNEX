@@ -153,6 +153,19 @@ export default [
     },
   },
   {
+    name: 'rechazar', aliases: ['rechazo', 'no'], cat: 'perfil', usage: '', desc: 'Rechaza una propuesta de matrimonio o de divorcio', group: false,
+    run: async (ctx) => {
+      const req = PENDING.get(ctx.uid);
+      if (!req || req.exp < Date.now()) { PENDING.delete(ctx.uid); throw new CmdError('No tienes solicitudes pendientes.', 'RECHAZAR'); }
+      PENDING.delete(ctx.uid);
+      const other = req.from;
+      const txt = req.type === 'marry'
+        ? `✦ PROPUESTA RECHAZADA\n\n> ✎ *${nameOf(ctx.uid)}* rechazó la propuesta de *${nameOf(other)}*. 💔`
+        : `✦ DIVORCIO CANCELADO\n\n> ✎ *${nameOf(ctx.uid)}* no aceptó la solicitud de divorcio de *${nameOf(other)}*.`;
+      await ctx.send({ text: txt, mentions: [`${other}@s.whatsapp.net`] }, { quoted: ctx.m });
+    },
+  },
+  {
     name: 'aceptar', aliases: ['acepto', 'si'], cat: 'perfil', usage: '', desc: 'Acepta una propuesta de matrimonio o de divorcio', group: false,
     run: async (ctx) => {
       const req = PENDING.get(ctx.uid);
