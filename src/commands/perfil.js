@@ -8,6 +8,18 @@ import { picOf } from '../lib/fast.js';
 import { levelOf, xpOf, xpForLevel, streakOf, startStreak } from '../lib/progress.js';
 import { clip, coins } from '../lib/fmt.js';
 
+// Número real de una persona (si WhatsApp la muestra con ID interno, se busca su número)
+export function pnFor(sock, jid) {
+  if (!jid) return null;
+  const n = num(jid);
+  if (String(jid).endsWith('@lid')) {
+    try { const pn = sock?.signalRepository?.lidMapping?.getPNForLID?.(n); if (pn) return num(pn); } catch { /* sin mapa */ }
+  }
+  return n;
+}
+// Nombre visible: su nombre de perfil, o su nombre de WhatsApp, o su número (nunca un ID)
+export const nameOf = (id) => db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name || `+${id}`;
+
 export const prof = (uid) => (db.profiles.data.list[uid] ||= { name: '', age: '', desc: '', hobby: '' });
 const save = () => db.profiles.save();
 const setter = (key, label, max, title) => ({
@@ -24,6 +36,8 @@ const FIELDS = {
   cancion: 'Canción favorita', juego: 'Juego favorito', comida: 'Comida favorita', mascota: 'Mascota',
   instagram: 'Instagram', frase: 'Frase', estado: 'Estado',
 };
+// Solicitudes pendientes de matrimonio/divorcio (dura 2 minutos)
+const PENDING = new Map();
 const limitOf = (k) => (['frase', 'estado'].includes(k) ? 160 : 80);
 
 export const perfilFields = FIELDS;
@@ -46,7 +60,7 @@ export default [
     name: 'perfil', aliases: ['profile', 'yo'], cat: 'perfil', usage: '[@usuario]', desc: 'Tu perfil completo con estadísticas',
     run: async (ctx) => {
       const t = ctx.target() || ctx.sender; const self = t === ctx.sender;
-      const id = self ? ctx.uid : num(t);
+      const id = self ? ctx.uid : pnFor(ctx.sock, t);
       const p = prof(id); const u = user(id);
       const g = db.gacha.data.users[id];
       const cmds = db.stats.data.user[id] || 0;
@@ -72,7 +86,7 @@ export default [
       bloques.push(sec('DATOS', [
         ['Usuario', `@${id}`], ['Edad', dato('age')], ['Pronombres', dato('pronombres')], ['Cumpleaños', dato('cumple')],
         ['Ciudad', dato('ciudad')], ['Pasatiempo', dato('hobby')],
-        ['Casadx con', pareja ? `@${pareja} desde ${new Date(p.married.since).toLocaleDateString('es')}` : (esOwner ? '' : 'nadie 💔')],
+        ['Casadx con', pareja ? `${nameOf(pareja)} desde ${new Date(p.married.since).toLocaleDateString('es')}` : (esOwner ? '' : 'nadie 💔')],
       ]));
       bloques.push(sec('GUSTOS', [
         ['Color', dato('color')], ['Anime', dato('anime')], ['Canción', dato('cancion')], ['Juego', dato('juego')],
@@ -116,33 +130,46 @@ export default [
     },
   },
   {
-    name: 'marry', aliases: ['casarse', 'boda'], cat: 'perfil', usage: '@usuario', desc: 'Te casas con alguien del grupo', group: false,
+    name: 'marry', aliases: ['casarse', 'boda'], cat: 'perfil', usage: '@usuario', desc: 'Propón matrimonio (la otra persona escribe .aceptar en 2 min)', group: false,
     run: async (ctx) => {
       const t = ctx.target();
       if (!t) throw usageErr('Menciona a quien quieres casarte.');
-      const tid = num(t);
+      const tid = pnFor(ctx.sock, t);
       if (tid === ctx.uid) throw new CmdError('No te puedes casar contigo mismo.', 'MARRY');
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
-      const now = Date.now();
-      prof(ctx.uid).married = { with: tid, since: now }; prof(tid).married = { with: ctx.uid, since: now }; save();
-      await ctx.card({ title: 'Boda', body: `💍 @${ctx.uid} y @${tid} ya están casadxs. ¡Felicidades!`, mentions: [t, `${ctx.uid}@s.whatsapp.net`], forward: true });
+      PENDING.set(tid, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
+      await ctx.send({ text: `✦ PROPUESTA DE MATRIMONIO\n\n> ✎ @${tid} recibió una propuesta de *${nameOf(ctx.uid)}*.\n> ✎ Para aceptar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [`${tid}@s.whatsapp.net`] }, { quoted: ctx.m });
     },
   },
   {
-    name: 'divorcio', aliases: ['divorce'], cat: 'perfil', usage: '', desc: 'Termina tu matrimonio', group: false,
+    name: 'divorcio', aliases: ['divorce'], cat: 'perfil', usage: '', desc: 'Pide el divorcio (la pareja escribe .aceptar en 2 min)', group: false,
     run: async (ctx) => {
       const me = prof(ctx.uid);
       if (!me.married) throw new CmdError('No estás casadx con nadie.', 'DIVORCIO');
       const ex = me.married.with;
-      delete me.married; if (prof(ex).married?.with === ctx.uid) delete prof(ex).married; save();
-      await ctx.card({ title: 'Divorcio', body: `💔 @${ctx.uid} y @${ex} ya no están casadxs.`, mentions: [`${ctx.uid}@s.whatsapp.net`, `${ex}@s.whatsapp.net`], forward: true });
+      PENDING.set(ex, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
+      await ctx.send({ text: `✦ SOLICITUD DE DIVORCIO\n\n> ✎ @${ex}, *${nameOf(ctx.uid)}* quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [`${ex}@s.whatsapp.net`] }, { quoted: ctx.m });
     },
   },
-  setter('name', 'nombre', 24, 'Nombre'),
-  setter('age', 'edad', 3, 'Edad'),
-  setter('desc', 'descripción', 600, 'Descripción'),
-  setter('hobby', 'pasatiempo', 40, 'Pasatiempo'),
+  {
+    name: 'aceptar', aliases: ['acepto', 'si'], cat: 'perfil', usage: '', desc: 'Acepta una propuesta de matrimonio o de divorcio', group: false,
+    run: async (ctx) => {
+      const req = PENDING.get(ctx.uid);
+      if (!req || req.exp < Date.now()) { PENDING.delete(ctx.uid); throw new CmdError('No tienes solicitudes pendientes o ya venció (2 min).', 'ACEPTAR'); }
+      PENDING.delete(ctx.uid);
+      const a = req.from; const b = ctx.uid;
+      if (req.type === 'marry') {
+        if (prof(a).married || prof(b).married) throw new CmdError('Una de las dos personas ya está casada.', 'MARRY');
+        const now = Date.now();
+        prof(a).married = { with: b, since: now }; prof(b).married = { with: a, since: now }; save();
+        await ctx.send({ text: `✦ ¡CASADXS!\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya están casadxs. 💍`, mentions: [`${a}@s.whatsapp.net`, `${b}@s.whatsapp.net`] }, { quoted: ctx.m });
+      } else {
+        delete prof(a).married; delete prof(b).married; save();
+        await ctx.send({ text: `✦ DIVORCIO\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya no están casadxs. 💔`, mentions: [`${a}@s.whatsapp.net`, `${b}@s.whatsapp.net`] }, { quoted: ctx.m });
+      }
+    },
+  },
   {
     name: 'setwelcome', aliases: ['bienvenida+'], cat: 'perfil', usage: '<texto con {user} {group}>', desc: 'Pon tu mensaje de bienvenida del grupo', group: true, admin: true,
     run: async (ctx) => {

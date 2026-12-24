@@ -29,6 +29,17 @@ async function sendTrack(ctx, { title, artist, album, duration, link, source, im
 
 export default [
   {
+    name: 'musica', aliases: ['cancion', 'mp3', 'bajarmusica'], cat: 'descargas', usage: '<nombre o enlace>', desc: 'Canción completa, rápida (YouTube y SoundCloud a la vez)',
+    run: async (ctx) => {
+      const raw = (ctx.text || ctx.quoted?.text || '').trim();
+      if (!raw) throw usageErr('Escribe el nombre de la canción o pega un enlace.');
+      const got = await findAudio(raw, raw.match(/https?:\/\/\S+/)?.[0] || null);
+      try {
+        await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(got.meta?.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m });
+      } finally { rm(got.file); }
+    },
+  },
+  {
     name: 'snap', aliases: ['snapmusica', 'snapaudio'], cat: 'descargas', usage: '<enlace o nombre de la canción>', desc: 'Música de cualquier sitio, con portada',
     run: async (ctx) => {
       const raw = (ctx.text || ctx.quoted?.text || '').trim();
