@@ -20,8 +20,18 @@ export async function pnFor(sock, jid) {
 // Nombre visible: su nombre de perfil, o su nombre de WhatsApp, o su número (nunca un ID)
 // Un número real tiene 8 a 13 dígitos; los IDs internos de WhatsApp son más largos y nunca se muestran
 export const isPhone = (id) => /^\d{8,13}$/.test(String(id || ''));
-export const nameOf = (id) => db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name || (isPhone(id) ? `+${id}` : 'usuario');
-export const tagOf = (id) => (isPhone(id) ? `@${id}` : nameOf(id));
+// Nombre de WhatsApp de la persona: perfil, datos del bot o el nombre con el que escribe en cualquier grupo
+export const nameOf = (id) => {
+  const n = db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name;
+  if (n) return n;
+  for (const g of Object.values(db.chats.data.groups)) { const m = g.members?.[id]; if (m) return m; }
+  return 'usuario';
+};
+// Etiqueta: @nombre (WhatsApp la convierte en mención si se incluye su número en mentions)
+export const tagOf = (id) => `@${nameOf(id)}`;
+// Menciones: el número real de la persona (nunca un ID interno)
+const mentionsFor = (ids) => ids.filter((x) => isPhone(x)).map((x) => `${x}@s.whatsapp.net`);
+export const mentionOf = (id) => (isPhone(id) ? [`${id}@s.whatsapp.net`] : []);
 
 // Busca el perfil de la persona mencionada: prueba sus dos números posibles y usa el que tiene datos
 async function findId(ctx, t) {
@@ -198,7 +208,7 @@ export default [
         : `✦ *DIVORCIO CANCELADO* ✦
 
 ❀ ${tagOf(ctx.uid)} no aceptó el divorcio de ${tagOf(other)}.`;
-      await ctx.send({ text: txt, mentions: [] }, { quoted: ctx.m });
+      await ctx.send({ text: txt, mentions: mentionsFor([other]) }, { quoted: ctx.m });
     },
   },
   {
