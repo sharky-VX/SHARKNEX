@@ -18,7 +18,10 @@ export async function pnFor(sock, jid) {
   return n;
 }
 // Nombre visible: su nombre de perfil, o su nombre de WhatsApp, o su número (nunca un ID)
-export const nameOf = (id) => db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name || `+${id}`;
+// Un número real tiene 8 a 13 dígitos; los IDs internos de WhatsApp son más largos y nunca se muestran
+export const isPhone = (id) => /^\d{8,13}$/.test(String(id || ''));
+export const nameOf = (id) => db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name || (isPhone(id) ? `+${id}` : 'usuario');
+export const tagOf = (id) => (isPhone(id) ? `@${id}` : nameOf(id));
 
 // Busca el perfil de la persona mencionada: prueba sus dos números posibles y usa el que tiene datos
 async function findId(ctx, t) {
@@ -70,19 +73,24 @@ export default [
       const t = ctx.target() || ctx.sender; const self = t === ctx.sender;
       const id = self ? ctx.uid : await findId(ctx, t);
       const p = prof(id); const u = user(id);
+      // si la persona nunca usó el bot, se toma su nombre de los mensajes del grupo
+      if (!self && !p.name && !db.eco.data.users[id]?.name && ctx.isGroup) {
+        const memb = db.chats.data.groups[ctx.chat]?.members || {};
+        if (memb[id]) p.name = memb[id];
+      }
       const g = db.gacha.data.users[id];
       const cmds = db.stats.data.user[id] || 0;
       const rango = cmds >= 500 ? 'Leyenda' : cmds >= 150 ? 'Veterano' : cmds >= 40 ? 'Activo' : 'Nuevo';
       const pareja = p.married?.with;
       const esOwner = id === cfg.ownerNumber;
       const pic = await picOf(ctx.sock, t);
-      const mentions = [`${id}@s.whatsapp.net`, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
+      const mentions = [...(isPhone(id) ? [`${id}@s.whatsapp.net`] : []), ...(pareja && isPhone(pareja) ? [`${pareja}@s.whatsapp.net`] : [])];
       // pareja: si está en el grupo se etiqueta; si no, se muestra su nombre
       let parejaTxt = '';
       if (pareja) {
         const meta = ctx.isGroup ? await ctx.group().catch(() => null) : null;
         const enGrupo = meta?.participants?.some((x) => [x.id, x.lid, x.phoneNumber].filter(Boolean).some((y) => num(y) === pareja));
-        parejaTxt = `${enGrupo ? `@${pareja}` : nameOf(pareja)} desde ${new Date(p.married.since).toLocaleDateString('es')}`;
+        parejaTxt = `${enGrupo && isPhone(pareja) ? `@${pareja}` : nameOf(pareja)} desde ${new Date(p.married.since).toLocaleDateString('es')}`;
       }
       // solo datos, sin títulos de sección
       const sec = (_titulo, filas) => {
@@ -154,7 +162,7 @@ export default [
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
       PENDING.set(tid, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `✦ PROPUESTA DE MATRIMONIO\n\n> ✎ @${tid} recibió una propuesta de *${nameOf(ctx.uid)}*.\n> ✎ Para aceptar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [`${tid}@s.whatsapp.net`] }, { quoted: ctx.m });
+      await ctx.send({ text: `✦ PROPUESTA DE MATRIMONIO\n\n> ✎ ${nameOf(tid)} recibió una propuesta de *${nameOf(ctx.uid)}*.\n> ✎ Para aceptar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
     },
   },
   {
@@ -164,7 +172,7 @@ export default [
       if (!me.married) throw new CmdError('No estás casadx con nadie.', 'DIVORCIO');
       const ex = me.married.with;
       PENDING.set(ex, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `✦ SOLICITUD DE DIVORCIO\n\n> ✎ @${ex}, *${nameOf(ctx.uid)}* quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [`${ex}@s.whatsapp.net`] }, { quoted: ctx.m });
+      await ctx.send({ text: `✦ SOLICITUD DE DIVORCIO\n\n> ✎ ${nameOf(ex)}, *${nameOf(ctx.uid)}* quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
     },
   },
   {
@@ -177,7 +185,7 @@ export default [
       const txt = req.type === 'marry'
         ? `✦ PROPUESTA RECHAZADA\n\n> ✎ *${nameOf(ctx.uid)}* rechazó la propuesta de *${nameOf(other)}*. 💔`
         : `✦ DIVORCIO CANCELADO\n\n> ✎ *${nameOf(ctx.uid)}* no aceptó la solicitud de divorcio de *${nameOf(other)}*.`;
-      await ctx.send({ text: txt, mentions: [`${other}@s.whatsapp.net`] }, { quoted: ctx.m });
+      await ctx.send({ text: txt, mentions: [] }, { quoted: ctx.m });
     },
   },
   {
@@ -191,10 +199,10 @@ export default [
         if (prof(a).married || prof(b).married) throw new CmdError('Una de las dos personas ya está casada.', 'MARRY');
         const now = Date.now();
         prof(a).married = { with: b, since: now }; prof(b).married = { with: a, since: now }; save();
-        await ctx.send({ text: `✦ ¡CASADXS!\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya están casadxs. 💍`, mentions: [`${a}@s.whatsapp.net`, `${b}@s.whatsapp.net`] }, { quoted: ctx.m });
+        await ctx.send({ text: `✦ ¡CASADXS!\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya están casadxs. 💍`, mentions: [] }, { quoted: ctx.m });
       } else {
         delete prof(a).married; delete prof(b).married; save();
-        await ctx.send({ text: `✦ DIVORCIO\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya no están casadxs. 💔`, mentions: [`${a}@s.whatsapp.net`, `${b}@s.whatsapp.net`] }, { quoted: ctx.m });
+        await ctx.send({ text: `✦ DIVORCIO\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya no están casadxs. 💔`, mentions: [] }, { quoted: ctx.m });
       }
     },
   },
