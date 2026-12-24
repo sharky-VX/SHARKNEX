@@ -20,6 +20,14 @@ export async function pnFor(sock, jid) {
 // Nombre visible: su nombre de perfil, o su nombre de WhatsApp, o su número (nunca un ID)
 export const nameOf = (id) => db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name || `+${id}`;
 
+// Busca el perfil de la persona mencionada: prueba sus dos números posibles y usa el que tiene datos
+async function findId(ctx, t) {
+  if (!t) return ctx.uid;
+  const cands = [...new Set([num(t), await pnFor(ctx.sock, t)].filter(Boolean))];
+  const has = (id) => !!(db.profiles.data.list[id] || db.eco.data.users[id] || db.stats.data.user[id] || db.gacha.data.users[id]);
+  return cands.find(has) || cands[cands.length - 1];
+}
+
 export const prof = (uid) => (db.profiles.data.list[uid] ||= { name: '', age: '', desc: '', hobby: '' });
 const save = () => db.profiles.save();
 const setter = (key, label, max, title) => ({
@@ -60,7 +68,7 @@ export default [
     name: 'perfil', aliases: ['profile', 'yo'], cat: 'perfil', usage: '[@usuario]', desc: 'Tu perfil completo con estadísticas',
     run: async (ctx) => {
       const t = ctx.target() || ctx.sender; const self = t === ctx.sender;
-      const id = self ? ctx.uid : await pnFor(ctx.sock, t);
+      const id = self ? ctx.uid : await findId(ctx, t);
       const p = prof(id); const u = user(id);
       const g = db.gacha.data.users[id];
       const cmds = db.stats.data.user[id] || 0;
