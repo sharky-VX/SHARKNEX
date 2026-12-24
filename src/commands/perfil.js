@@ -170,7 +170,7 @@ export default [
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
       for (const id of await candidatesOf(ctx.sock, t)) PENDING.set(id, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `✦ PROPUESTA DE MATRIMONIO\n\n> ✎ ${nameOf(tid)} recibió una propuesta de *${nameOf(ctx.uid)}*.\n> ✎ Para aceptar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
+      await ctx.send({ text: `💍 ✦ *PROPUESTA DE MATRIMONIO* ✦ 💍\n\n❀ ${tagOf(tid)} recibió una propuesta de ${tagOf(ctx.uid)}.\n> ✎ Para aceptar escribe *.aceptar*\n> ✎ Para rechazar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` }, { quoted: ctx.m });
     },
   },
   {
@@ -180,7 +180,7 @@ export default [
       if (!me.married) throw new CmdError('No estás casadx con nadie.', 'DIVORCIO');
       const ex = me.married.with;
       for (const id of [ex]) PENDING.set(id, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `✦ SOLICITUD DE DIVORCIO\n\n> ✎ ${nameOf(ex)}, *${nameOf(ctx.uid)}* quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
+      await ctx.send({ text: `💔 ✦ *SOLICITUD DE DIVORCIO* ✦ 💔\n\n❀ ${tagOf(ex)}, ${tagOf(ctx.uid)} quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar*\n> ✎ Para cancelar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` }, { quoted: ctx.m });
     },
   },
   {
@@ -192,8 +192,12 @@ export default [
       for (const [k, v] of PENDING) if (v === req) PENDING.delete(k);
       const other = req.from;
       const txt = req.type === 'marry'
-        ? `✦ PROPUESTA RECHAZADA\n\n> ✎ *${nameOf(ctx.uid)}* rechazó la propuesta de *${nameOf(other)}*. 💔`
-        : `✦ DIVORCIO CANCELADO\n\n> ✎ *${nameOf(ctx.uid)}* no aceptó la solicitud de divorcio de *${nameOf(other)}*.`;
+        ? `💔 ✦ *PROPUESTA RECHAZADA* ✦ 💔
+
+❀ ${tagOf(ctx.uid)} rechazó la propuesta de ${tagOf(other)}.`
+        : `✦ *DIVORCIO CANCELADO* ✦
+
+❀ ${tagOf(ctx.uid)} no aceptó el divorcio de ${tagOf(other)}.`;
       await ctx.send({ text: txt, mentions: [] }, { quoted: ctx.m });
     },
   },
@@ -209,10 +213,10 @@ export default [
         if (prof(a).married || prof(b).married) throw new CmdError('Una de las dos personas ya está casada.', 'MARRY');
         const now = Date.now();
         prof(a).married = { with: b, since: now }; prof(b).married = { with: a, since: now }; save();
-        await ctx.send({ text: `✦ ¡CASADXS!\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya están casadxs. 💍`, mentions: [] }, { quoted: ctx.m });
+        await ctx.send({ text: `💍 ✦ *¡CASADXS!* ✦ 💍\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya están casadxs. 🎉` }, { quoted: ctx.m });
       } else {
         delete prof(a).married; delete prof(b).married; save();
-        await ctx.send({ text: `✦ DIVORCIO\n\n> ✎ *${nameOf(a)}* y *${nameOf(b)}* ya no están casadxs. 💔`, mentions: [] }, { quoted: ctx.m });
+        await ctx.send({ text: `💔 ✦ *DIVORCIO* ✦ 💔\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya no están casadxs.` }, { quoted: ctx.m });
       }
     },
   },
