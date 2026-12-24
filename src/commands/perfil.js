@@ -28,7 +28,7 @@ export const nameOf = (id) => {
   return 'usuario';
 };
 // Etiqueta: @nombre (WhatsApp la convierte en mención si se incluye su número en mentions)
-export const tagOf = (id) => `@${nameOf(id)}`;
+export const tagOf = (id) => (isPhone(id) ? `@${id}` : `@${nameOf(id)}`);
 // Menciones: el número real de la persona (nunca un ID interno)
 const mentionsFor = (ids) => ids.filter((x) => isPhone(x)).map((x) => `${x}@s.whatsapp.net`);
 export const mentionOf = (id) => (isPhone(id) ? [`${id}@s.whatsapp.net`] : []);
@@ -180,7 +180,7 @@ export default [
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
       for (const id of await candidatesOf(ctx.sock, t)) PENDING.set(id, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `💍 ✦ *PROPUESTA DE MATRIMONIO* ✦ 💍\n\n❀ ${tagOf(tid)} recibió una propuesta de ${tagOf(ctx.uid)}.\n> ✎ Para aceptar escribe *.aceptar*\n> ✎ Para rechazar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` }, { quoted: ctx.m });
+      await ctx.send({ text: `💍 ✦ *PROPUESTA DE MATRIMONIO* ✦ 💍\n\n❀ ${tagOf(tid)} recibió una propuesta de ${tagOf(ctx.uid)}.\n> ✎ Para aceptar escribe *.aceptar*\n> ✎ Para rechazar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` , mentions: mentionsFor([tid]) }, { quoted: ctx.m });
     },
   },
   {
@@ -190,7 +190,7 @@ export default [
       if (!me.married) throw new CmdError('No estás casadx con nadie.', 'DIVORCIO');
       const ex = me.married.with;
       for (const id of [ex]) PENDING.set(id, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
-      await ctx.send({ text: `💔 ✦ *SOLICITUD DE DIVORCIO* ✦ 💔\n\n❀ ${tagOf(ex)}, ${tagOf(ctx.uid)} quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar*\n> ✎ Para cancelar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` }, { quoted: ctx.m });
+      await ctx.send({ text: `💔 ✦ *SOLICITUD DE DIVORCIO* ✦ 💔\n\n❀ ${tagOf(ex)}, ${tagOf(ctx.uid)} quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar*\n> ✎ Para cancelar escribe *.rechazar*\n> ✎ Tiempo: *2 minutos*` , mentions: mentionsFor([ex]) }, { quoted: ctx.m });
     },
   },
   {
@@ -223,10 +223,10 @@ export default [
         if (prof(a).married || prof(b).married) throw new CmdError('Una de las dos personas ya está casada.', 'MARRY');
         const now = Date.now();
         prof(a).married = { with: b, since: now }; prof(b).married = { with: a, since: now }; save();
-        await ctx.send({ text: `💍 ✦ *¡CASADXS!* ✦ 💍\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya están casadxs. 🎉` }, { quoted: ctx.m });
+        await ctx.send({ text: `💍 ✦ *¡CASADXS!* ✦ 💍\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya están casadxs. 🎉` , mentions: mentionsFor([a, b]) }, { quoted: ctx.m });
       } else {
         delete prof(a).married; delete prof(b).married; save();
-        await ctx.send({ text: `💔 ✦ *DIVORCIO* ✦ 💔\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya no están casadxs.` }, { quoted: ctx.m });
+        await ctx.send({ text: `💔 ✦ *DIVORCIO* ✦ 💔\n\n❀ ${tagOf(a)} y ${tagOf(b)} ya no están casadxs.` , mentions: mentionsFor([a, b]) }, { quoted: ctx.m });
       }
     },
   },
