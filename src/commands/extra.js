@@ -37,14 +37,22 @@ export default [
     },
   },
   {
-    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio o video)', desc: 'Reconoce una canción: título, artista y álbum',
+    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce una canción (audio, video o enlace de TikTok/YouTube)',
     run: async (ctx) => {
-      const media = ctx.media(['audio', 'video', 'document']);
-      if (!media) throw usageErr('Responde a un audio, nota de voz o video con la canción.');
+      const link = (ctx.text || '').match(/https?:\/\/\S+/)?.[0];
+      const media = link ? null : ctx.media(['audio', 'video', 'document']);
+      if (!link && !media) throw usageErr('Responde a un audio o video, o pega un enlace de TikTok/YouTube: .shazam <enlace>');
       const inp = tmpFile('bin'); const out = tmpFile('mp3');
       let hit;
       try {
-        fs.writeFileSync(inp, await media.download());
+        if (link) {
+          // enlace: se baja el audio del video (TikTok, YouTube, etc.) y se reconoce
+          const { ytdlp } = await import('../lib/media.js');
+          const got = await ytdlp(link, 'audio');
+          fs.writeFileSync(inp, fs.readFileSync(got.file)); fs.rmSync(got.file, { force: true });
+        } else {
+          fs.writeFileSync(inp, await media.download());
+        }
         await ffmpeg(['-i', inp, '-t', '22', '-vn', '-ac', '1', '-ar', '44100', '-b:a', '128k', out]);
         const form = new FormData();
         form.append('file', new Blob([fs.readFileSync(out)], { type: 'audio/mpeg' }), 'clip.mp3');
