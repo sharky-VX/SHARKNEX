@@ -18,8 +18,8 @@ export default [
   {
     name: 'tomp3', aliases: ['mp3', 'toaudio'], cat: 'utils', usage: '(responde a un video o audio)', desc: 'Convierte un video o audio a MP3',
     run: async (ctx) => {
-      const media = ctx.media(['video', 'audio']);
-      if (!media) throw usageErr('Responde a un video, audio o nota de voz.');
+      const media = ctx.media(['video', 'audio', 'document', 'sticker']);
+      if (!media) throw usageErr('Responde a cualquier audio, nota de voz, video o archivo de audio.');
       const inp = tmpFile('bin'); const out = tmpFile('mp3');
       fs.writeFileSync(inp, await media.download());
       try {
@@ -33,8 +33,8 @@ export default [
   {
     name: 's3', aliases: ['saveaudio', 'guardaraudio', 'setaudio'], cat: 'stickers', usage: '(responde a video, audio o sticker)', desc: 'Guarda el sonido para ponerlo con .sa',
     run: async (ctx) => {
-      const media = ctx.media(['video', 'audio']);
-      if (!media) throw usageErr('Responde a un video, audio o nota de voz.');
+      const media = ctx.media(['video', 'audio', 'document', 'sticker']);
+      if (!media) throw usageErr('Responde a cualquier audio, nota de voz, video o archivo de audio.');
       const opus = await toOpus(await media.download());
       if (!opus?.length) throw new CmdError('No encontré sonido en ese archivo.', 'AUDIO');
       saveAudio(ctx.uid, opus);

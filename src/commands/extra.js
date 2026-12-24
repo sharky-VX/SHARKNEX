@@ -37,42 +37,31 @@ export default [
     },
   },
   {
-    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce una canción (audio, video o enlace de TikTok/YouTube)',
+    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce una canción y manda su ficha y la canción completa',
     run: async (ctx) => {
       const link = (ctx.text || '').match(/https?:\/\/\S+/)?.[0];
       const media = link ? null : ctx.media(['audio', 'video', 'document']);
-      if (!link && !media) throw usageErr('Responde a un audio o video, o pega un enlace de TikTok/YouTube: .shazam <enlace>');
-      const inp = tmpFile('bin'); const out = tmpFile('mp3');
-      let hit;
-      try {
-        if (link) {
-          // enlace: se baja el audio del video (TikTok, YouTube, etc.) y se reconoce
-          const { ytdlp } = await import('../lib/media.js');
-          const got = await ytdlp(link, 'audio');
-          fs.writeFileSync(inp, fs.readFileSync(got.file)); fs.rmSync(got.file, { force: true });
-        } else {
-          fs.writeFileSync(inp, await media.download());
-        }
-        await ffmpeg(['-i', inp, '-t', '22', '-vn', '-ac', '1', '-ar', '44100', '-b:a', '128k', out]);
-        const form = new FormData();
-        form.append('file', new Blob([fs.readFileSync(out)], { type: 'audio/mpeg' }), 'clip.mp3');
-        form.append('return', 'apple_music,spotify');
-        if (cfg.auddKey) form.append('api_token', cfg.auddKey);
-        const r = await fetch('https://api.audd.io/', { method: 'POST', body: form, signal: AbortSignal.timeout(40000) });
-        hit = (await r.json())?.result;
-      } finally { rm(inp, out); }
-      if (!hit) throw new CmdError('No reconocí la canción. Prueba con un fragmento más claro y sin ruido.', 'SHAZAM');
-      const art = hit.apple_music?.artwork?.url?.replace('{w}x{h}', '600x600') || hit.spotify?.album?.images?.[0]?.url;
-      await ctx.card({
-        title: 'Shazam', image: art ? { url: art } : undefined,
-        rows: [['Título', hit.title], ['Artista', hit.artist], ['Álbum', hit.album || '—'], ['Año', (hit.release_date || '').slice(0, 4) || '—'], ['Enlace', hit.song_link || hit.spotify?.external_urls?.spotify || '—']],
-      });
-
+      if (!link && !media) throw usageErr('Responde a un audio o video, o pega un enlace: .shazam <enlace>');
+      let buf;
+      if (link) {
+        const { ytdlp, rm: rmf } = await import('../lib/media.js');
+        const got = await ytdlp(link, 'audio');
+        buf = fs.readFileSync(got.file); rmf(got.file);
+      } else buf = await media.download();
+      const { recognize } = await import('../lib/shazam.js');
+      const hit = await recognize(buf);
+      if (!hit) throw new CmdError('No reconocí la canción. Prueba con un audio más claro (5–15 s) sin mucho ruido.', 'SHAZAM');
+      const { fullTrack } = await import('../lib/ellenmedia.js');
+      const rows = [['Título', hit.title], ['Artista', hit.artist || '—'], ['Álbum', hit.album || '—'], ['Año', hit.year || '—'], ['Enlace', hit.link || '—']];
+      const card = hit.cover ? ctx.send({ image: { url: hit.cover }, caption: card2('Shazam', rows) }, { quoted: ctx.m }) : ctx.card({ title: 'Shazam', rows, foot: false });
+      await Promise.all([card, fullTrack(ctx, hit).catch(() => {})]);
     },
   },
 ];
 
 // Comandos de diversión y utilidad
+const card2 = (title, rows) => `✦ ${title}\n${rows.map(([k, v]) => `> ✎ ${k}: *${v}*`).join('\n')}`;
+
 export const fun = [
   { name: 'dado', aliases: ['dice'], cat: 'utils', usage: '[caras]', desc: 'Tira un dado', run: async (ctx) => {
     const n = Math.min(100, Math.max(2, Number(ctx.args[0]) || 6));
