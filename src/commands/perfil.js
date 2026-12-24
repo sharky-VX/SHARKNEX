@@ -49,6 +49,14 @@ const FIELDS = {
 };
 // Solicitudes pendientes de matrimonio/divorcio (dura 2 minutos)
 const PENDING = new Map();
+const candidatesOf = async (sock, jid) => [...new Set([num(jid), await pnFor(sock, jid)].filter(Boolean))];
+// Busca la solicitud de quien escribe (por su ID o por el que WhatsApp le da en el chat)
+const pendingFor = async (ctx) => {
+  for (const id of [ctx.uid, num(ctx.sender), await pnFor(ctx.sock, ctx.sender)].filter(Boolean)) {
+    const r = PENDING.get(id); if (r) return { id, r };
+  }
+  return null;
+};
 const limitOf = (k) => (['frase', 'estado'].includes(k) ? 160 : 80);
 
 export const perfilFields = FIELDS;
@@ -107,7 +115,7 @@ export default [
       const bloques = [];
       bloques.push(`✦ *${nombre}*${esOwner ? '' : `  ·  ${rango}`}`);
       bloques.push(sec('DATOS', [
-        ['Usuario', `@${id}`], ['Edad', dato('age')], ['Pronombres', dato('pronombres')], ['Cumpleaños', dato('cumple')],
+        ['Usuario', tagOf(id)], ['Edad', dato('age')], ['Pronombres', dato('pronombres')], ['Cumpleaños', dato('cumple')],
         ['Ciudad', dato('ciudad')], ['Pasatiempo', dato('hobby')],
         ['Casadx con', pareja ? parejaTxt : (esOwner ? '' : 'nadie 💔')],
       ]));
@@ -161,7 +169,7 @@ export default [
       if (tid === ctx.uid) throw new CmdError('No te puedes casar contigo mismo.', 'MARRY');
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
-      PENDING.set(tid, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
+      for (const id of await candidatesOf(ctx.sock, t)) PENDING.set(id, { type: 'marry', from: ctx.uid, exp: Date.now() + 120e3 });
       await ctx.send({ text: `✦ PROPUESTA DE MATRIMONIO\n\n> ✎ ${nameOf(tid)} recibió una propuesta de *${nameOf(ctx.uid)}*.\n> ✎ Para aceptar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
     },
   },
@@ -171,16 +179,17 @@ export default [
       const me = prof(ctx.uid);
       if (!me.married) throw new CmdError('No estás casadx con nadie.', 'DIVORCIO');
       const ex = me.married.with;
-      PENDING.set(ex, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
+      for (const id of [ex]) PENDING.set(id, { type: 'divorce', from: ctx.uid, exp: Date.now() + 120e3 });
       await ctx.send({ text: `✦ SOLICITUD DE DIVORCIO\n\n> ✎ ${nameOf(ex)}, *${nameOf(ctx.uid)}* quiere divorciarse.\n> ✎ Para confirmar escribe *.aceptar* en los próximos *2 minutos*.`, mentions: [] }, { quoted: ctx.m });
     },
   },
   {
     name: 'rechazar', aliases: ['rechazo', 'no'], cat: 'perfil', usage: '', desc: 'Rechaza una propuesta de matrimonio o de divorcio', group: false,
     run: async (ctx) => {
-      const req = PENDING.get(ctx.uid);
-      if (!req || req.exp < Date.now()) { PENDING.delete(ctx.uid); throw new CmdError('No tienes solicitudes pendientes.', 'RECHAZAR'); }
-      PENDING.delete(ctx.uid);
+      const found = await pendingFor(ctx);
+      if (!found || found.r.exp < Date.now()) throw new CmdError('No tienes solicitudes pendientes.', 'RECHAZAR');
+      const req = found.r;
+      for (const [k, v] of PENDING) if (v === req) PENDING.delete(k);
       const other = req.from;
       const txt = req.type === 'marry'
         ? `✦ PROPUESTA RECHAZADA\n\n> ✎ *${nameOf(ctx.uid)}* rechazó la propuesta de *${nameOf(other)}*. 💔`
@@ -191,9 +200,10 @@ export default [
   {
     name: 'aceptar', aliases: ['acepto', 'si'], cat: 'perfil', usage: '', desc: 'Acepta una propuesta de matrimonio o de divorcio', group: false,
     run: async (ctx) => {
-      const req = PENDING.get(ctx.uid);
-      if (!req || req.exp < Date.now()) { PENDING.delete(ctx.uid); throw new CmdError('No tienes solicitudes pendientes o ya venció (2 min).', 'ACEPTAR'); }
-      PENDING.delete(ctx.uid);
+      const found = await pendingFor(ctx);
+      if (!found || found.r.exp < Date.now()) { if (found) PENDING.delete(found.id); throw new CmdError('No tienes solicitudes pendientes o ya venció (2 min).', 'ACEPTAR'); }
+      const req = found.r;
+      for (const [k, v] of PENDING) if (v === req) PENDING.delete(k);
       const a = req.from; const b = ctx.uid;
       if (req.type === 'marry') {
         if (prof(a).married || prof(b).married) throw new CmdError('Una de las dos personas ya está casada.', 'MARRY');
