@@ -21,6 +21,7 @@ import eco2 from './economia2.js';
 import eco3 from './economia3.js';
 import eco4 from './economia4.js';
 import gacha3 from './gacha3.js';
+import music2 from './music2.js';
 import extra from './extra.js';
 
 export const CATS = [
@@ -28,7 +29,7 @@ export const CATS = [
   { id: 'descargas', label: 'DESCARGAS' }, { id: 'info', label: 'INFO' }, { id: 'stickers', label: 'STICKERS' },
   { id: 'economia', label: 'ECONOMÍA' }, { id: 'gacha', label: 'GACHA' }, { id: 'anime', label: 'ANIME' }, { id: 'socket', label: 'SOCKET' }, { id: 'perfil', label: 'PERFIL' },
 ];
-export const commands = [...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3];
+export const commands = [...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3, ...music2];
 export const byName = new Map();
 for (const c of commands) for (const n of [c.name, ...(c.aliases || [])]) {
   if (byName.has(n)) console.warn(`[comandos] alias repetido: ${n}`);
