@@ -9,11 +9,11 @@ import { levelOf, xpOf, xpForLevel, streakOf, startStreak } from '../lib/progres
 import { clip, coins } from '../lib/fmt.js';
 
 // Número real de una persona (si WhatsApp la muestra con ID interno, se busca su número)
-export function pnFor(sock, jid) {
+export async function pnFor(sock, jid) {
   if (!jid) return null;
   const n = num(jid);
   if (String(jid).endsWith('@lid')) {
-    try { const pn = sock?.signalRepository?.lidMapping?.getPNForLID?.(n); if (pn) return num(pn); } catch { /* sin mapa */ }
+    try { const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(n); if (pn) return num(pn); } catch { /* sin mapa */ }
   }
   return n;
 }
@@ -60,7 +60,7 @@ export default [
     name: 'perfil', aliases: ['profile', 'yo'], cat: 'perfil', usage: '[@usuario]', desc: 'Tu perfil completo con estadísticas',
     run: async (ctx) => {
       const t = ctx.target() || ctx.sender; const self = t === ctx.sender;
-      const id = self ? ctx.uid : pnFor(ctx.sock, t);
+      const id = self ? ctx.uid : await pnFor(ctx.sock, t);
       const p = prof(id); const u = user(id);
       const g = db.gacha.data.users[id];
       const cmds = db.stats.data.user[id] || 0;
@@ -68,7 +68,14 @@ export default [
       const pareja = p.married?.with;
       const esOwner = id === cfg.ownerNumber;
       const pic = await picOf(ctx.sock, t);
-      const mentions = [t, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
+      const mentions = [`${id}@s.whatsapp.net`, ...(pareja ? [`${pareja}@s.whatsapp.net`] : [])];
+      // pareja: si está en el grupo se etiqueta; si no, se muestra su nombre
+      let parejaTxt = '';
+      if (pareja) {
+        const meta = ctx.isGroup ? await ctx.group().catch(() => null) : null;
+        const enGrupo = meta?.participants?.some((x) => [x.id, x.lid, x.phoneNumber].filter(Boolean).some((y) => num(y) === pareja));
+        parejaTxt = `${enGrupo ? `@${pareja}` : nameOf(pareja)} desde ${new Date(p.married.since).toLocaleDateString('es')}`;
+      }
       // solo datos, sin títulos de sección
       const sec = (_titulo, filas) => {
         const lineas = filas.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `> ✎ ${k}: *${v}*`);
@@ -86,7 +93,7 @@ export default [
       bloques.push(sec('DATOS', [
         ['Usuario', `@${id}`], ['Edad', dato('age')], ['Pronombres', dato('pronombres')], ['Cumpleaños', dato('cumple')],
         ['Ciudad', dato('ciudad')], ['Pasatiempo', dato('hobby')],
-        ['Casadx con', pareja ? `${nameOf(pareja)} desde ${new Date(p.married.since).toLocaleDateString('es')}` : (esOwner ? '' : 'nadie 💔')],
+        ['Casadx con', pareja ? parejaTxt : (esOwner ? '' : 'nadie 💔')],
       ]));
       bloques.push(sec('GUSTOS', [
         ['Color', dato('color')], ['Anime', dato('anime')], ['Canción', dato('cancion')], ['Juego', dato('juego')],
@@ -134,7 +141,7 @@ export default [
     run: async (ctx) => {
       const t = ctx.target();
       if (!t) throw usageErr('Menciona a quien quieres casarte.');
-      const tid = pnFor(ctx.sock, t);
+      const tid = await pnFor(ctx.sock, t);
       if (tid === ctx.uid) throw new CmdError('No te puedes casar contigo mismo.', 'MARRY');
       if (prof(ctx.uid).married) throw new CmdError('Ya estás casadx. Usa .divorcio primero.', 'MARRY');
       if (prof(tid).married) throw new CmdError('Esa persona ya está casada.', 'MARRY');
