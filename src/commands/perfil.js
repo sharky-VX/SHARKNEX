@@ -28,10 +28,11 @@ export const nameOf = (id) => {
   return 'usuario';
 };
 // Etiqueta: @nombre (WhatsApp la convierte en mención si se incluye su número en mentions)
-export const tagOf = (id) => (isPhone(id) ? `@${id}` : `@${nameOf(id)}`);
+// Etiqueta real: el texto lleva @ + identificador y la mención lleva el JID; WhatsApp la muestra con el nombre
+export const tagOf = (id) => `@${id}`;
 // Menciones: el número real de la persona (nunca un ID interno)
-const mentionsFor = (ids) => ids.filter((x) => isPhone(x)).map((x) => `${x}@s.whatsapp.net`);
-export const mentionOf = (id) => (isPhone(id) ? [`${id}@s.whatsapp.net`] : []);
+const mentionsFor = (ids) => ids.filter(Boolean).map((x) => `${x}@${isPhone(x) ? 's.whatsapp.net' : 'lid'}`);
+export const mentionOf = (id) => mentionsFor([id]);
 
 // Busca el perfil de la persona mencionada: prueba sus dos números posibles y usa el que tiene datos
 async function findId(ctx, t) {
@@ -102,7 +103,7 @@ export default [
       const pareja = p.married?.with;
       const esOwner = id === cfg.ownerNumber;
       const pic = await picOf(ctx.sock, t);
-      const mentions = [...(isPhone(id) ? [`${id}@s.whatsapp.net`] : []), ...(pareja && isPhone(pareja) ? [`${pareja}@s.whatsapp.net`] : [])];
+      const mentions = mentionsFor([id, pareja]);
       // pareja: si está en el grupo se etiqueta; si no, se muestra su nombre
       let parejaTxt = '';
       if (pareja) {
