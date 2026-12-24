@@ -63,12 +63,11 @@ export default [
       } finally { rm(inp, out); }
       if (!hit) throw new CmdError('No reconocí la canción. Prueba con un fragmento más claro y sin ruido.', 'SHAZAM');
       const art = hit.apple_music?.artwork?.url?.replace('{w}x{h}', '600x600') || hit.spotify?.album?.images?.[0]?.url;
-      const { fullTrack } = await import('../lib/ellenmedia.js');
-      const cardP = ctx.card({
+      await ctx.card({
         title: 'Shazam', image: art ? { url: art } : undefined,
         rows: [['Título', hit.title], ['Artista', hit.artist], ['Álbum', hit.album || '—'], ['Año', (hit.release_date || '').slice(0, 4) || '—'], ['Enlace', hit.song_link || hit.spotify?.external_urls?.spotify || '—']],
       });
-      await Promise.all([cardP, fullTrack(ctx, { title: hit.title, artist: hit.artist }).catch(() => {})]);
+
     },
   },
 ];

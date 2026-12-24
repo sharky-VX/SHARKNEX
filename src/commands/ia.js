@@ -1,5 +1,5 @@
 import { db } from '../lib/db.js';
-import { frames, recognizeSong, fullTrack } from '../lib/ellenmedia.js';
+import { frames, recognizeSong } from '../lib/ellenmedia.js';
 import { cfg } from '../config.js';
 import { gemini } from '../lib/gemini.js';
 import { ellenPrompt } from '../lib/ellen.js';
@@ -69,9 +69,8 @@ export default [
             const hit = await recognizeSong(buffer);
             if (hit) {
               const cap = `✦ Aquí está la canción\n\n> ✎ Título: *${hit.title}*\n> ✎ Artista: *${hit.artist}*${hit.album ? `\n> ✎ Álbum: *${hit.album}*` : ''}${hit.year ? `\n> ✎ Año: *${hit.year}*` : ''}${hit.link ? `\n> ✎ Enlace: ${hit.link}` : ''}`;
-              const sendCard = hit.cover ? ctx.send({ image: { url: hit.cover }, caption: cap }, { quoted: ctx.m }) : plain(ctx, cap);
-              await Promise.all([sendCard, fullTrack(ctx, hit).catch(() => {})]);
-              return;
+              if (hit.cover) return ctx.send({ image: { url: hit.cover }, caption: cap }, { quoted: ctx.m });
+              return plain(ctx, cap);
             }
             songInfo = 'No se reconoció la canción (no la encontré en la base de datos).';
             image = { buffer, mime: (media.mime || 'audio/ogg').split(';')[0] };
