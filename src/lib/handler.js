@@ -68,6 +68,16 @@ async function onMessage(rt, m, type) {
 
   // identidades del remitente (PN y LID)
   const senderIds = [key.participant, key.participantAlt, key.participantPn, key.remoteJidAlt, isGroup ? null : chat].filter(Boolean);
+  // Relaciona el ID interno de WhatsApp con el número real (así .perfil encuentra los datos)
+  {
+    const ids = senderIds.map(num);
+    const phones = ids.filter((x) => /^\d{8,13}$/.test(x));
+    const lids = ids.filter((x) => /^\d{14,}$/.test(x));
+    if (phones.length && lids.length) {
+      db.meta.data.alias ||= {};
+      for (const l of lids) if (db.meta.data.alias[l] !== phones[0]) { db.meta.data.alias[l] = phones[0]; db.meta.save(); }
+    }
+  }
   if (fromMe) senderIds.push(me.id, me.lid);
   const sender = fromMe ? (me.id || chat) : (key.participant || chat);
   const text = textOf(msg);

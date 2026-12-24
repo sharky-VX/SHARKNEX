@@ -37,7 +37,7 @@ export const mentionOf = (id) => mentionsFor([id]);
 // Busca el perfil de la persona mencionada: prueba sus dos números posibles y usa el que tiene datos
 async function findId(ctx, t) {
   if (!t) return ctx.uid;
-  const cands = [...new Set([num(t), await pnFor(ctx.sock, t)].filter(Boolean))];
+  const cands = [...new Set([num(t), db.meta.data.alias?.[num(t)], await pnFor(ctx.sock, t)].filter(Boolean))];
   const has = (id) => !!(db.profiles.data.list[id] || db.eco.data.users[id] || db.stats.data.user[id] || db.gacha.data.users[id]);
   return cands.find(has) || cands[cands.length - 1];
 }
