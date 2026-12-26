@@ -29,7 +29,14 @@ export default [
         html.match(/href="(https?:\/\/download[^"]+)"/i)?.[1],
         html.match(/"(https?:\/\/download\d*\.mediafire\.com\/[^"\\]+)"/i)?.[1],
       ];
-      const link = cands.find(Boolean);
+      let link = cands.find(Boolean);
+      const UA_H = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36' };
+      if (link) link = link.replace(/&amp;/g, '&').replace(/^\/\//, 'https://');
+      // si el botón lleva a la página del archivo, se sigue esa página hasta el enlace directo
+      if (link && !/download\d*\.mediafire\.com/i.test(link)) {
+        const p2 = await fetch(link, { headers: UA_H, redirect: 'follow', signal: AbortSignal.timeout(20000) }).then((x) => x.text()).catch(() => '');
+        link = p2.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>\\]+/i)?.[0] || p2.match(/href="(https?:\/\/download[^"]+)"/i)?.[1] || link;
+      }
       const name = html.match(/<div class="filename">([^<]+)</i)?.[1]?.trim() || decodeURIComponent(url.split('/').pop().split('?')[0] || 'archivo');
       const size = html.match(/<li>\s*<span>([\d.]+ ?[KMG]B)<\/span>/i)?.[1] || '—';
       if (!link) throw new CmdError('No encontré el botón de descarga. Puede ser privado o estar caído.', 'MEDIAFIRE');
