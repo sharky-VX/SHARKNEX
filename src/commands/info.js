@@ -22,7 +22,7 @@ function header(ctx) {
     ['Modo', rec.mode || 'public'],
     ['CMDS', ctx.registry.commands.length],
   ];
-  return `𓆩 ${bold(String(rec.name || 'ELLEN JOE').toUpperCase())}𝕏 𓆪\n\n${rowsText(rows)}\n\n> 𓆩✰𓆪 Hola @${num(ctx.sender)}, bienvenido a la elite.\n> 𓆩☪\uFE0E𓆪 "No me hagas trabajar extra... pero si es necesario, seré rápida y letal." ── Ellen Joe`;
+  return `𓆩 ${bold(String(rec.name || 'ELLEN JOE').toUpperCase())}𝕏 𓆪\n\n${rowsText(rows)}\n\n> 𓆩✰𓆪 Hola @${num(ctx.sender)}, bienvenido a la elite.\n> 𓆩☪\uFE0E𓆪 "No me hagas trabajar extra... pero si es necesario, seré rápida y letal." ── Ellen Joe\n\n> 𓆩✦𓆪 *Visita nuestra web:*\n> https://sharknex-web.vercel.app`;
 }
 
 function catBlock(cat, cmds) {
