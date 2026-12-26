@@ -1,6 +1,6 @@
 import { db } from '../lib/db.js';
 import { registry } from './index.js';
-import { gemini } from '../lib/gemini.js';
+import { gemini, geminiAny } from '../lib/gemini.js';
 import { cfg } from '../config.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import { waFormat } from '../lib/fmt.js';
@@ -48,7 +48,7 @@ export default [
       const idc = await identityCtx(ctx).catch(() => '');
       const media = ctx.media(['image']);
       const image = media ? { buffer: await media.download(), mime: media.mime || 'image/jpeg' } : undefined;
-      const out = waFormat(await gemini({ system: system + '\n' + idc, text: q || 'Describe esta imagen.', image, key: cfg.sharkKey, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }));
+      const out = waFormat(await geminiAny({ system: system + '\n' + idc, text: q || 'Describe esta imagen.', image, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }, [cfg.sharkKey, cfg.geminiKey2, cfg.geminiKey]));
       await ctx.send({ text: out }, { quoted: ctx.m });
     },
   },

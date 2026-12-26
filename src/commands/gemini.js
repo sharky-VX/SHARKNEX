@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
-import { gemini } from '../lib/gemini.js';
+import { gemini, geminiAny } from '../lib/gemini.js';
 import { cfg } from '../config.js';
 import { num } from '../lib/msg.js';
 import { waFormat } from '../lib/fmt.js';
@@ -44,7 +44,7 @@ export default [
       const info = await identityCtx(ctx).catch(() => '');
       const botNum = ctx.sock?.user?.id ? num(ctx.sock.user.id) : 'desconocido';
       const system = `${SYSTEM}\nNúmero donde está vinculado el bot: +${botNum}.${info ? `\n${info}` : ''}`;
-      const out = await gemini({ system, text: (q || 'Describe o analiza esto.') + extra, image, key: cfg.geminiKey2, maxTokens: 900, models: ['gemini-flash-latest', 'gemini-flash-lite-latest'] });
+      const out = await geminiAny({ system, text: (q || 'Describe o analiza esto.') + extra, image, maxTokens: 900, models: ['gemini-flash-latest', 'gemini-flash-lite-latest'] }, [cfg.geminiKey2, cfg.geminiKey, cfg.sharkKey]);
       await ctx.send({ text: waFormat(out) }, { quoted: ctx.m });
     },
   },

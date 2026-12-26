@@ -68,3 +68,17 @@ export async function gemini({ system, history = [], text, image, images = [], m
   }
   throw new CmdError(`Gemini no respondió (${String(lastMsg).slice(0, 120)}).`, 'IA');
 }
+
+// Si una clave se queda sin cuota, prueba con las otras claves disponibles
+export async function geminiAny(opts, keys = []) {
+  const list = [...new Set(keys.filter(Boolean))];
+  let lastErr;
+  for (const key of list.length ? list : [undefined]) {
+    try { return await gemini({ ...opts, key }); }
+    catch (e) {
+      lastErr = e;
+      if (!/quota|exceeded|429|403|api key|permiso/i.test(String(e?.message || e))) throw e;
+    }
+  }
+  throw lastErr;
+}
