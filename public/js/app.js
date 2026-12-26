@@ -78,7 +78,7 @@ const sharkHist = [];
 V.shark = async () => {
   const adm = S.me.user.role === 'admin';
   const pr = adm ? await api('/shark/prompt').catch(() => ({ prompt: '' })) : null;
-  return `<div class="card hi"><div class="ellen-head"><div class="avatar" style="display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,#1e293b,#0f172a)">SK</div><div><h2 class="glow">SHARK</h2><span class="mu sm">IA técnica de SHARKNEX: sabe cómo funciona el bot</span></div></div>
+  return `<div class="card hi"><div class="ellen-head"><img class="avatar" src="/shark.jpg" alt="SHARK" width="58" height="58" style="object-fit:cover;border-radius:50%"><div><h2 class="glow">SHARK</h2><span class="mu sm">IA técnica de SHARKNEX: sabe cómo funciona el bot</span></div></div>
   <div class="chatbox mt" id="schat" aria-live="polite"></div>
   <form id="scf" class="row mt"><input id="scin" type="text" maxlength="1500" placeholder="Pregúntale a SHARK..." class="grow" autocomplete="off"><button class="btn" type="submit" id="scsend">Enviar</button></form></div>
   ${adm ? `<div class="card mt"><h3>Prompt de SHARK</h3><p class="mu sm">Tú decides cómo habla y qué hace SHARK. Se aplica al chat de la web y al comando .shark.</p><textarea id="sp" rows="14" class="mt" style="width:100%;font:500 13px/1.5 ui-monospace,Menlo,monospace">${esc(pr.prompt)}</textarea><div class="row mt"><button class="btn" data-act="savesharkp">Guardar prompt</button><button class="btn ghost" data-act="resetsharkp">Restaurar original</button></div></div>` : ''}`;

@@ -1,3 +1,4 @@
+import { num } from '../lib/msg.js';
 import { authorOf } from '../lib/stickerauthor.js';
 import { db } from '../lib/db.js';
 import { frames, recognizeSong } from '../lib/ellenmedia.js';
@@ -37,6 +38,12 @@ export async function identityCtx(c) {
     const meta = await c.group().catch(() => null);
     const adm = await c.botIsAdmin().catch(() => false);
     lines.push(`- Estás en el grupo "${meta?.subject || 'grupo'}".`);
+    const parts = meta?.participants || [];
+    const admins = parts.filter((x) => x.admin).length;
+    const creadorId = num(meta?.owner || meta?.ownerPn || '');
+    const creador = (g.members || {})[creadorId] || (creadorId && /^\d{8,13}$/.test(creadorId) ? `+${creadorId}` : 'desconocido');
+    lines.push(`- El grupo tiene ${parts.length} personas y ${admins} admins. El creador del grupo es: ${creador}.`);
+    lines.push(`- Descripción y reglas del grupo: ${(meta?.desc || 'no tiene descripción').slice(0, 600)}. Si las reglas dicen algo (ej. no +18, no spam), aplícalas y advierte a quien las rompa.`);
     lines.push(`- Tienes ${adm ? 'permiso de admin' : 'NO tienes permiso de admin'} en este grupo.`);
     const people = Object.entries(g.members || {}).map(([id, n]) => `${n}${/^\d{8,13}$/.test(id) ? ` (+${id})` : ''}`).slice(0, 80);
     if (people.length) lines.push(`- Personas del grupo: ${people.join(', ')}. Llámalas por su nombre de usuario. No repitas números en tus respuestas salvo que te lo pidan.`);

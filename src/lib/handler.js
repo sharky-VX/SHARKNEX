@@ -82,7 +82,10 @@ async function onMessage(rt, m, type) {
   const sender = fromMe ? (me.id || chat) : (key.participant || chat);
   const text = textOf(msg);
 
-  if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {});
+  if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {})
+  if (isGroup && !fromMe && t === 'imageMessage' && db.chats.data.groups[chat]?.autoMod !== false) {
+    import('./automod.js').then((mod) => mod.autoModImage(rt, m, chat, sender)).catch(() => {});
+  };
   if (isGroup && !fromMe && m.pushName) {
     const gm = (db.chats.data.groups[chat] ||= {}); const mem = (gm.members ||= {});
     // historial reciente del grupo (lo ve Ellen y SHARK aunque estén apagadas)
