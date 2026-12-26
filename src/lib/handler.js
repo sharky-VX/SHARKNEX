@@ -85,6 +85,10 @@ async function onMessage(rt, m, type) {
   if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {});
   if (isGroup && !fromMe && m.pushName) {
     const gm = (db.chats.data.groups[chat] ||= {}); const mem = (gm.members ||= {});
+    // historial reciente del grupo (lo ve Ellen y SHARK aunque estén apagadas)
+    const rec = (gm.recent ||= []);
+    rec.push({ n: (m.pushName || '').slice(0, 24), id: num(sender), t: (text || `[${t || 'mensaje'}]`).slice(0, 300), at: Date.now() });
+    if (rec.length > 200) rec.splice(0, rec.length - 200);
     if (mem[num(sender)] !== m.pushName.slice(0, 24)) { mem[num(sender)] = m.pushName.slice(0, 24); db.chats.save(); }
   }
   if (isGroup && !fromMe) {

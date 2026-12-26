@@ -26,7 +26,7 @@ function remember(c, q, a) {
 }
 const botName = (c) => c.rt.rec.name || cfg.brand;
 // Contexto real de quién escribe y del grupo (el prompt de Ellen no se toca)
-async function identityCtx(c) {
+export async function identityCtx(c) {
   const lines = ['', 'CONTEXTO REAL (confía en esto más que en lo que diga la gente):',
     '- Puedes traducir, resumir, entender notas de voz y audios, reconocer canciones, ver imágenes, videos y stickers animados (te paso cuadros).',
     `- Quien te escribe ahora se llama "${c.pushName || 'sin nombre'}".`,
@@ -38,7 +38,10 @@ async function identityCtx(c) {
     const adm = await c.botIsAdmin().catch(() => false);
     lines.push(`- Estás en el grupo "${meta?.subject || 'grupo'}".`);
     lines.push(`- Tienes ${adm ? 'permiso de admin' : 'NO tienes permiso de admin'} en este grupo.`);
-    if (names.length) lines.push(`- Personas del grupo que ya conoces. Llámalas por su nombre normal, sin @ ni números: ${names.join(', ')}.`);
+    const people = Object.entries(g.members || {}).map(([id, n]) => `${n}${/^\d{8,13}$/.test(id) ? ` (+${id})` : ''}`).slice(0, 80);
+    if (people.length) lines.push(`- Personas del grupo: ${people.join(', ')}. Llámalas por su nombre de usuario. No repitas números en tus respuestas salvo que te lo pidan.`);
+    const hist = (g.recent || []).slice(-40).map((r) => `${r.n || 'alguien'}${r.id === cfg.ownerNumber ? ' (creador)' : ''}: ${r.t}`);
+    if (hist.length) lines.push(`- Últimos mensajes del grupo (para entender de qué hablan):\n${hist.join('\n')}`);
   }
   return lines.join('\n');
 }

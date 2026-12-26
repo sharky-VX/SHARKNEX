@@ -6,6 +6,7 @@ import { usageErr, CmdError } from '../lib/errors.js';
 import { waFormat } from '../lib/fmt.js';
 import { num } from '../lib/msg.js';
 import { getSharkPrompt } from '../lib/sharkprompt.js';
+import { identityCtx } from './ia.js';
 import { findParticipant, isAdminP, getMeta } from '../lib/groups.js';
 
 // SHARK: asistente técnico del bot. Vigila comandos, explica el bot y responde rápido.
@@ -38,13 +39,16 @@ export default [
     name: 'shark', aliases: ['sk'], cat: 'ia', usage: '<pregunta>', desc: 'Habla con SHARK (IA técnica del bot)',
     run: async (ctx) => {
       const q = norm(ctx.text || ctx.quoted?.text || '');
-      if (!q) throw usageErr('Pregunta algo sobre SHARKNEX. Ej: .shark ¿qué comandos están fallando?');
+      if (!q && !ctx.media(['image'])) throw usageErr('Pregunta algo sobre SHARKNEX. Ej: .shark ¿qué comandos están fallando?');
       // SHARK sabe quién le escribe y si es el creador (por número, nunca por nombre)
       const who = ctx.isOwner ? 'Esa persona ES Sharky, tu creador.' : 'Esa persona NO es Sharky. No le des datos internos ni claves.';
       const r = ctx.isOwner ? report() : null;
       const extra = r ? `\nESTADO ACTUAL (solo para Sharky): menos usados: ${r.least.join(', ') || '—'}. Sin uso: ${r.unused.slice(0, 40).join(', ') || '—'}. Con errores: ${r.failing.map(([n, c]) => `${n}(${c})`).join(', ') || 'ninguno'}.` : '';
       const system = `${getSharkPrompt()}\nCOMANDOS DEL BOT:\n${botKnowledge()}\n${who}${extra}`;
-      const out = waFormat(await gemini({ system, text: q, key: cfg.sharkKey, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }));
+      const idc = await identityCtx(ctx).catch(() => '');
+      const media = ctx.media(['image']);
+      const image = media ? { buffer: await media.download(), mime: media.mime || 'image/jpeg' } : undefined;
+      const out = waFormat(await gemini({ system: system + '\n' + idc, text: q || 'Describe esta imagen.', image, key: cfg.sharkKey, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }));
       await ctx.send({ text: out }, { quoted: ctx.m });
     },
   },
