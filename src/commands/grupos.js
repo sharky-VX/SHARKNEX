@@ -42,6 +42,25 @@ const mutedOf = (chat) => ((db.chats.data.groups[chat] ||= {}).muted ||= {});
 
 export default [
   {
+    name: 'tag', aliases: ['etiquetar', 'repetir'], cat: 'grupos', usage: '(responde a cualquier mensaje)', desc: 'Repite el mensaje citado (texto, foto, video, audio, nota de voz, sticker o archivo) mencionando a todos', group: true, admin: true,
+    run: async (ctx) => {
+      const mentions = await participants(ctx);
+      const media = ctx.media(['image', 'video', 'audio', 'sticker', 'document']);
+      const cap = ctx.quoted?.text || '';
+      if (media) {
+        const buf = await media.download();
+        if (media.kind === 'image') return ctx.send({ image: buf, caption: cap, mentions });
+        if (media.kind === 'video') return ctx.send({ video: buf, caption: cap, mentions, mimetype: 'video/mp4' });
+        if (media.kind === 'audio') return ctx.send({ audio: buf, mimetype: media.mime || 'audio/mp4', ptt: !!media.ptt });
+        if (media.kind === 'sticker') return ctx.send({ sticker: buf });
+        if (media.kind === 'document') return ctx.send({ document: buf, mimetype: media.mime || 'application/octet-stream', fileName: 'archivo', caption: cap, mentions });
+      }
+      const t = ctx.quoted?.text || ctx.text;
+      if (!t) throw usageErr('Responde a un mensaje para repetirlo.');
+      await ctx.send({ text: t, mentions });
+    },
+  },
+  {
     name: 'bot', aliases: ['botonoff'], cat: 'grupos', usage: 'on | off', desc: 'Activa o pausa el bot en este grupo', group: true,
     run: async (ctx) => {
       const isLinked = ctx.fromMe || num(ctx.sender) === String(ctx.rt.rec.number || '');

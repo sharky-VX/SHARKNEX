@@ -1,18 +1,27 @@
 import { authorOf } from '../lib/stickerauthor.js';
+import { bratImage } from '../lib/brat.js';
 import { toWebp, webpToPng, withExif } from '../lib/media.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import fs from 'node:fs';
 import { cfg } from '../config.js';
 
 const clipPack = (q) => String(q).slice(0, 24);
-const meta = (ctx) => {
-  const [a, b] = (ctx.text || '').split('|').map((s) => s.trim());
-  return { pack: a || 'SHARKNEX', author: b || authorOf(ctx.pushName) };
-};
+// Siempre la misma descripción: 𓆩 𝗦𝗛𝗔𝗥𝗞𝗡𝗘𝗫𝕏 𓆪 ° @usuario (lo que se escriba después de .s no cambia nada)
+const meta = (ctx) => ({ pack: 'SHARKNEX', author: authorOf(ctx.pushName) });
 
 import { imageSearch } from '../lib/imgsearch.js';
 
 export default [
+  {
+    name: 'brat', aliases: ['bratsticker'], cat: 'stickers', usage: '<texto> (o responde a un texto)', desc: 'Sticker de texto estilo brat',
+    run: async (ctx) => {
+      const t = ctx.text || ctx.quoted?.text;
+      if (!t) throw usageErr('Escribe el texto. Ej: .brat hola a todos');
+      const png = await bratImage(t);
+      const webp = await toWebp(png, { animated: false, pack: 'SHARKNEX', author: authorOf(ctx.pushName) });
+      await ctx.send({ sticker: webp }, { quoted: ctx.m });
+    },
+  },
   {
     name: 'spack', aliases: ['paquete', 'stickerpack'], cat: 'stickers', usage: '<tema>', desc: 'Manda un paquete de stickers del tema que pidas (hasta 10)',
     run: async (ctx) => {
@@ -101,15 +110,6 @@ export default [
       if (media.animated) throw new CmdError('Los stickers animados todavía no se pueden pasar a imagen.');
       const png = await webpToPng(await media.download());
       await ctx.card({ title: 'Sticker a imagen', rows: [['Formato', 'PNG']], image: png });
-    },
-  },
-  {
-    name: 'take', aliases: ['robar', 'wm'], cat: 'stickers', usage: '<paquete|autor> (responde a un sticker)', desc: 'Cambia el paquete y autor de un sticker',
-    run: async (ctx) => {
-      const media = ctx.media(['sticker']);
-      if (!media) throw usageErr('Responde a un sticker.');
-      const { pack, author } = meta(ctx);
-      await ctx.send({ sticker: await withExif(await media.download(), pack, author) });
     },
   },
 ];
