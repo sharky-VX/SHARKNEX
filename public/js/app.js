@@ -7,7 +7,7 @@ const S = { me: null, timer: null };
 async function api(p, method = 'GET', body) {
   const tk = localStorage.getItem('sxTok');
   const auth = tk ? { authorization: `Bearer ${tk}` } : {};
-  const r = await fetch(`/api${p}`, { method, headers: { ...auth, ...(method === 'GET' || method === 'DELETE' ? {} : { 'content-type': 'application/json' }) }, body: method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body || {}) });
+  const r = await fetch(`${window.SX_API}/api${p}`, { method, headers: { ...auth, ...(method === 'GET' || method === 'DELETE' ? {} : { 'content-type': 'application/json' }) }, body: method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = '/'; throw new Error('Sesión vencida'); }
   if (!r.ok) throw new Error(j.error || 'Error');

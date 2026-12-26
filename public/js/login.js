@@ -28,7 +28,7 @@ $('f').onsubmit = async (ev) => {
   if (!u || !p) { $('e').textContent = 'Escribe usuario y contraseña.'; return; }
   $('go').disabled = true; $('go').textContent = 'Un momento...';
   try {
-    const r = await fetch(`/api/auth/${reg ? 'register' : 'login'}`, {
+    const r = await fetch(`${window.SX_API}/api/auth/${reg ? 'register' : 'login'}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
       body: JSON.stringify({ username: u, password: p, name: $('name').value.trim() }),
@@ -36,7 +36,7 @@ $('f').onsubmit = async (ev) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || ''), { status: r.status });
     if (j.token) localStorage.setItem('sxTok', j.token);
-    location.href = '/';
+    location.href = '/app.html';
   } catch (e) {
     $('e').textContent = explain(e.message, e.status);
     $('go').disabled = false; $('go').textContent = reg ? 'Crear cuenta' : 'Entrar';
@@ -46,7 +46,7 @@ $('f').onsubmit = async (ev) => {
 // Google: solo si el servidor lo tiene configurado
 (async () => {
   let cfg = {};
-  try { cfg = await (await fetch('/api/config', { credentials: 'same-origin' })).json(); } catch { return; }
+  try { cfg = await (await fetch(window.SX_API+'/api/config', { credentials: 'same-origin' })).json(); } catch { return; }
   if (!cfg.googleClientId) return;
   const s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
@@ -55,8 +55,8 @@ $('f').onsubmit = async (ev) => {
       client_id: cfg.googleClientId, ux_mode: 'popup',
       callback: async (resp) => {
         $('gmsg').textContent = '';
-        const r = await fetch('/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ credential: resp.credential }) });
-        if (r.ok) location.href = '/'; else $('gmsg').textContent = (await r.json().catch(() => ({}))).error || 'No se pudo entrar con Google.';
+        const r = await fetch(window.SX_API+'/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ credential: resp.credential }) });
+        if (r.ok) location.href = '/app.html'; else $('gmsg').textContent = (await r.json().catch(() => ({}))).error || 'No se pudo entrar con Google.';
       },
     });
     window.google.accounts.id.renderButton($('gbtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });

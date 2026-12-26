@@ -216,6 +216,16 @@ export function startWeb() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'); const p = url.pathname;
     res.setHeader('x-content-type-options', 'nosniff');
+    // La web vive en Vercel: se permite solo ese origen (o el de WEB_ORIGIN)
+    const origin = req.headers.origin || '';
+    const allowed = [process.env.WEB_ORIGIN || 'https://sharknex-web.vercel.app', 'http://localhost:3000'];
+    if (allowed.includes(origin)) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('access-control-allow-headers', 'content-type,authorization');
+      res.setHeader('vary', 'origin');
+    }
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'");
     try {
@@ -235,11 +245,9 @@ export function startWeb() {
         const out = await r.fn({ req, res, user, body: b, params: r.re.exec(p).groups || {}, ip });
         return Array.isArray(out) ? send(res, out[0], out[1], out[2]) : send(res, 200, out);
       }
-      if (p === '/') return serve(req, res, path.join(PUBLIC, who(req) ? 'app.html' : 'index.html'));
-      if (p === '/banner.jpg') return serve(req, res, path.join(ASSETS, 'banner.jpg'), true);
+      if (p === '/') return send(res, 200, { name: 'SHARKNEX API', web: process.env.WEB_ORIGIN || 'https://sharknex-web.vercel.app' });
       if (p.startsWith('/uploads/')) { const f = inside(UPLOADS, p.slice(9)); return f ? serve(req, res, f, true) : res.end(); }
-      const f = inside(PUBLIC, p.slice(1));
-      return f ? serve(req, res, f, true) : (res.writeHead(404), res.end());
+      return send(res, 404, { error: 'Ruta no encontrada' });
     } catch (e) {
       send(res, e.code === 404 ? 404 : 400, { error: e.message || 'Error' });
     }
