@@ -63,7 +63,10 @@ const PENDING = new Map();
 const candidatesOf = async (sock, jid) => [...new Set([num(jid), await pnFor(sock, jid)].filter(Boolean))];
 // Busca la solicitud de quien escribe (por su ID o por el que WhatsApp le da en el chat)
 const pendingFor = async (ctx) => {
-  for (const id of [ctx.uid, num(ctx.sender), await pnFor(ctx.sock, ctx.sender)].filter(Boolean)) {
+  // también la cuenta conectada al bot (cuando el mensaje sale desde ella) y el chat privado
+  const own = ctx.sock?.user?.id ? num(ctx.sock.user.id) : null;
+  const ids = [ctx.uid, num(ctx.sender), await pnFor(ctx.sock, ctx.sender), own, num(ctx.chat)];
+  for (const id of ids.filter(Boolean)) {
     const r = PENDING.get(id); if (r) return { id, r };
   }
   return null;
