@@ -180,6 +180,7 @@ const A = {
     const total = Math.max(1000, exp - Date.now());
     $('vres').innerHTML = `<div class="card hi cut mt vcode"><p class="mu">Escribe este código en WhatsApp</p>
       <div class="code cut mt" id="vcode">${esc(r.code)}</div>
+      <button class="btn sm cut mt" id="vcopy" onclick="navigator.clipboard.writeText('${esc(r.code).replace(/'/g, '')}').then(()=>{this.textContent='Código copiado'}).catch(()=>{this.textContent='Mantén el código para copiarlo'})">Copiar código</button>
       <div class="vtimer"><div class="vbar"><i id="vbar"></i></div><p class="mu sm">Vence en <b id="vsec">--:--</b></p></div>
       <div class="step mt"><b>1</b><span>Abre WhatsApp → Dispositivos vinculados.</span></div>
       <div class="step"><b>2</b><span>Toca Vincular un dispositivo y escribe el código.</span></div>
