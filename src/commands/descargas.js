@@ -27,7 +27,7 @@ async function resolveVideo(q) {
 
 const infoRows = (v) => [['Título', v.title], ['Duración', v.duration], ['Canal', v.author], ['Vistas', v.views != null ? nf(v.views) : '—'], ['Enlace', v.url]];
 
-async function youtube(ctx, kind) {
+async function youtubeCore(ctx, kind) {
   const q = ctx.text || ctx.quoted?.text;
   if (!q) throw usageErr('Dime el nombre de la canción o pega un enlace de YouTube.');
   const v = await resolveVideo(q);
@@ -68,6 +68,21 @@ async function viaYtdlp(ctx, name, hosts) {
     rows.push(['Enlace', u]);
     await ctx.card({ title: name, rows, video: { url: file } });
   } finally { rm(file); }
+}
+
+async function youtube(ctx, kind) {
+  if (kind !== 'audio') return youtubeCore(ctx, kind);
+  try {
+    return await youtubeCore(ctx, kind);
+  } catch (e) {
+    if (e?.user) throw e;
+    // YouTube bloqueó la descarga: se busca la canción en fuentes abiertas
+    const { openAudio } = await import('../lib/musicOpen.js');
+    const q = ctx.text || ctx.quoted?.text || '';
+    const alt = await openAudio(q).catch(() => null);
+    if (!alt) throw new CmdError('No pude descargar esa canción ahora. Prueba con otro nombre.', 'DESCARGAS');
+    await ctx.send({ audio: alt.buf, mimetype: 'audio/mpeg', fileName: `${alt.title}.mp3`, caption: `✦ *${alt.title}*\n> ✎ Artista: *${alt.artist}*\n> ✎ Fuente: *${alt.source}*` }, { quoted: ctx.m });
+  }
 }
 
 // ───────── TikTok ─────────
@@ -133,7 +148,7 @@ async function sendPhotoPost(ctx, urls, caption, musicUrl) {
 async function tiktokVideo(ctx, u) {
   let d = null;
   try {
-    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=1`, { timeout: 15000 });
+    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=0`, { timeout: 12000 });
     if (j?.code === 0) d = j.data;
   } catch { /* respaldo */ }
   // todo en UN mensaje: el video con la ficha como pie
@@ -145,7 +160,7 @@ async function tiktokVideo(ctx, u) {
   }
   if (d?.hdplay || d?.play) {
     const caption = card({ title: 'TikTok', rows: fichaRows(d.title, d.author?.nickname, d.duration ? `${d.duration}s` : '') });
-    return ctx.send({ video: { url: abs(d.hdplay || d.play) }, mimetype: 'video/mp4', caption }, { quoted: ctx.m });
+    return ctx.send({ video: { url: abs(d.play || d.hdplay) }, mimetype: 'video/mp4', caption }, { quoted: ctx.m });
   }
   const fotos = await tiktokPhotos(u);
   if (fotos.length) {

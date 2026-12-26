@@ -22,6 +22,20 @@ async function openverse(q) {
   return r ? { title: r.title || q, artist: r.creator || '—', url: r.url, source: 'Openverse', cover: r.thumbnail } : null;
 }
 
+// Respaldo para audio completo: Internet Archive, Openverse y Audius (sin clave)
+async function audius(q) {
+  const r = await getJson(`https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=SHARKNEX`, { timeout: 10000 }).catch(() => null);
+  const t = r?.data?.[0];
+  if (!t) return null;
+  return { title: t.title, artist: t.user?.name || '—', url: `https://api.audius.co/v1/tracks/${t.id}/stream?app_name=SHARKNEX`, source: 'Audius' };
+}
+export async function openAudio(q) {
+  const hit = (await archive(q)) || (await openverse(q)) || (await audius(q));
+  if (!hit) return null;
+  const buf = await getBuf(hit.url, { timeout: 60000 }).catch(() => null);
+  return buf && buf.length > 2000 ? { ...hit, buf } : null;
+}
+
 export default [
   {
     name: 'buscarmusica', aliases: ['bmusica'], cat: 'descargas', usage: '<canción>', desc: 'Busca en Internet Archive y Openverse y manda la canción completa',
