@@ -10,7 +10,13 @@ const require = createRequire(import.meta.url);
 const SS = require('./soundsticker.cjs');
 export const { isAnimatedWebp } = SS;
 // Duración del audio adjunto: WhatsApp la usa para saber cuánto suena el sticker
-export const sendSoundSticker = (sock, jid, webp, opus, quoted, seconds) => SS.sendSoundSticker(sock, jid, webp, opus, quoted, seconds);
+// Todo sticker con audio lleva la misma descripción: 𓆩 𝗦𝗛𝗔𝗥𝗞𝗡𝗘𝗫𝕏 𓆪 ° @usuario
+export const sendSoundSticker = async (sock, jid, webp, opus, quoted, seconds) => {
+  const { withExif } = await import('./media.js');
+  const { authorOf } = await import('./stickerauthor.js');
+  const tagged = await withExif(webp, 'SHARKNEX', authorOf(quoted?.pushName)).catch(() => webp);
+  return SS.sendSoundSticker(sock, jid, tagged, opus, quoted, seconds);
+};
 const SIZE = 512;
 const MAX_SEC = 30;
 const MAX_WEBP = 1000 * 1024;
