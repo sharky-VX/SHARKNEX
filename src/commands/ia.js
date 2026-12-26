@@ -59,7 +59,7 @@ const plain = (ctx, text) => ctx.send({ text, mentions: [] }, { quoted: ctx.m })
 
 export default [
   {
-    name: 'ellen', aliases: ['ia', 'ai', 'joe', 'ellenjoe', 'gemini', 'vision', 'describir', 'analiza'], cat: 'ia', usage: '<mensaje> (o con una imagen)',
+    name: 'ellen', aliases: ['joe', 'ellenjoe', 'vision', 'describir', 'analiza'], cat: 'ia', usage: '<mensaje> (o con una imagen)',
     desc: 'Habla con Ellen Joe; con imagen, la describe',
     run: async (ctx) => {
       const media = ctx.media(['image', 'audio', 'sticker', 'video', 'document']);

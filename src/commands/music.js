@@ -52,8 +52,15 @@ export default [
       const raw = (ctx.text || ctx.quoted?.text || '').trim();
       if (!raw) throw usageErr('Escribe el nombre de la canción o pega un enlace.');
       const got = await findAudio(raw, raw.match(/https?:\/\/\S+/)?.[0] || null);
+      const meta = got.meta || {};
       try {
-        await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(got.meta?.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m });
+        // foto y datos de la canción + audio, todo a la vez para que llegue rápido
+        const thumb = meta.thumbnail ? await getBuf(meta.thumbnail, { timeout: 8000 }).catch(() => null) : null;
+        const cap = `✦ *${(meta.title || raw).slice(0, 120)}*\n> ✎ Artista: *${meta.uploader || '—'}*\n> ✎ Duración: *${meta.duration_string || '—'}*`;
+        await Promise.all([
+          thumb && thumb.length > 500 ? ctx.send({ image: thumb, caption: cap }, { quoted: ctx.m }) : ctx.send({ text: cap }, { quoted: ctx.m }),
+          ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m }),
+        ]);
       } finally { rm(got.file); }
     },
   },
