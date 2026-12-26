@@ -24,7 +24,7 @@ const check = async (pw, st) => { const [s, h] = st.split(':'); return crypto.ti
 const mac = (s) => crypto.createHmac('sha256', db.meta.data.secret).update(s).digest('base64url');
 const sign = (u) => { const b = Buffer.from(JSON.stringify({ id: u.id, v: u.ver || 1, e: Date.now() + 30 * 864e5 })).toString('base64url'); return `${b}.${mac(b)}`; };
 function who(req) {
-  const tok = /(?:^|; )sx=([^;]+)/.exec(req.headers.cookie || '')?.[1];
+  const tok = /(?:^|; )sx=([^;]+)/.exec(req.headers.cookie || '')?.[1] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || null;
   if (!tok) return null;
   const [b, m] = tok.split('.');
   if (!m || mac(b) !== m) return null;
@@ -78,13 +78,13 @@ route('POST', '/api/auth/register', async (c) => {
   if (Object.values(users()).some((u) => u.username === un)) throw new Error('Ese usuario ya existe.');
   const u = { id: crypto.randomBytes(6).toString('hex'), username: un, name: (name.trim() || un).slice(0, 24), pass: await hash(password), role: 'user', ver: 1, created: Date.now(), theme: {} };
   users()[u.id] = u; db.users.save();
-  return [200, { user: pub(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
+  return [200, { user: pub(u), token: sign(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
 }, false);
 route('POST', '/api/auth/login', async (c) => {
   if (limited(c.ip)) throw new Error('Demasiados intentos. Espera unos minutos.');
   const u = Object.values(users()).find((x) => x.username === String(c.body.username || '').trim().toLowerCase());
   if (!u || !(await check(String(c.body.password || ''), u.pass))) { tries.get(c.ip).push(Date.now()); throw new Error('Usuario o contraseña incorrectos.'); }
-  return [200, { user: pub(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
+  return [200, { user: pub(u), token: sign(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
 }, false);
 route('GET', '/api/config', () => ({ googleClientId: cfg.googleClientId, registration: db.meta.data.registration }), false);
 route('POST', '/api/auth/google', async (c) => {
@@ -107,7 +107,7 @@ route('POST', '/api/auth/google', async (c) => {
   if (email === cfg.adminEmail) u.role = 'admin';
   u.picture = t.picture || u.picture || '';
   db.users.save();
-  return [200, { user: pub(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
+  return [200, { user: pub(u), token: sign(u) }, { 'set-cookie': cookie(c.req, sign(u)) }];
 }, false);
 route('POST', '/api/auth/logout', async (c) => [200, { ok: true }, { 'set-cookie': 'sx=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' }], false);
 const cookie = (req, t) => `sx=${t}; Path=/; Max-Age=${30 * 86400}; HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;

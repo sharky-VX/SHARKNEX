@@ -35,6 +35,7 @@ $('f').onsubmit = async (ev) => {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || ''), { status: r.status });
+    if (j.token) localStorage.setItem('sxTok', j.token);
     location.href = '/';
   } catch (e) {
     $('e').textContent = explain(e.message, e.status);

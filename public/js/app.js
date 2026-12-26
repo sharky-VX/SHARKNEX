@@ -5,7 +5,9 @@ const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n
 const S = { me: null, timer: null };
 
 async function api(p, method = 'GET', body) {
-  const r = await fetch(`/api${p}`, { method, headers: method === 'GET' || method === 'DELETE' ? {} : { 'content-type': 'application/json' }, body: method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body || {}) });
+  const tk = localStorage.getItem('sxTok');
+  const auth = tk ? { authorization: `Bearer ${tk}` } : {};
+  const r = await fetch(`/api${p}`, { method, headers: { ...auth, ...(method === 'GET' || method === 'DELETE' ? {} : { 'content-type': 'application/json' }) }, body: method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = '/'; throw new Error('Sesión vencida'); }
   if (!r.ok) throw new Error(j.error || 'Error');
@@ -191,7 +193,7 @@ const A = {
   },
   saveprof: async () => { await api('/me', 'PATCH', { name: $('pn').value }); await loadMe(); toast('Perfil guardado'); },
   savepass: async () => { await api('/me/password', 'POST', { old: $('po').value, password: $('pnw').value }); toast('Contraseña actualizada'); $('po').value = $('pnw').value = ''; },
-  logout: async () => { await api('/auth/logout', 'POST'); location.href = '/'; },
+  logout: async () => { await api('/auth/logout', 'POST'); localStorage.removeItem('sxTok'); location.href = '/'; },
   theme: async (el) => { await api('/me', 'PATCH', { theme: { preset: el.dataset.k, appName: S.me.user.theme?.appName } }); await loadMe(); route(); },
   savetheme: async () => { const acc = $('cacc').value; const cur = S.me.user.theme || {}; await api('/me', 'PATCH', { theme: { preset: cur.preset || 'shark', accent: acc !== '#8b5cf6' || cur.accent ? acc : undefined, appName: $('capp').value } }); await loadMe(); toast('Apariencia guardada'); route(); },
   nobg: async () => { await api('/me/background', 'DELETE'); await loadMe(); route(); },
