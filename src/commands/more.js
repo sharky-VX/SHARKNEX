@@ -19,9 +19,18 @@ export default [
     run: async (ctx) => {
       const url = (ctx.text || ctx.quoted?.text || '').match(/https?:\/\/\S*mediafire\.com\/\S+/i)?.[0];
       if (!url) throw usageErr('Pásame un enlace de MediaFire.');
-      const html = await getText(url, { timeout: 20000 });
-      const link = html.match(/id="downloadButton"[^>]*href="([^"]+)"/i)?.[1] || html.match(/href="(https:\/\/download[^"]+)"/i)?.[1];
-      const name = html.match(/<div class="filename">([^<]+)</i)?.[1]?.trim() || 'archivo';
+      // MediaFire bloquea peticiones sin navegador: se manda una cabecera de Chrome
+      const page = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36', accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(20000) }).then((x) => x.text()).catch(() => '');
+      const html = page;
+      const cands = [
+        html.match(/<a[^>]*id="downloadButton"[^>]*href="([^"]+)"/i)?.[1],
+        html.match(/<a[^>]*href="([^"]+)"[^>]*id="downloadButton"/i)?.[1],
+        html.match(/aria-label="Download file"[^>]*href="([^"]+)"/i)?.[1],
+        html.match(/href="(https?:\/\/download[^"]+)"/i)?.[1],
+        html.match(/"(https?:\/\/download\d*\.mediafire\.com\/[^"\\]+)"/i)?.[1],
+      ];
+      const link = cands.find(Boolean);
+      const name = html.match(/<div class="filename">([^<]+)</i)?.[1]?.trim() || decodeURIComponent(url.split('/').pop().split('?')[0] || 'archivo');
       const size = html.match(/<li>\s*<span>([\d.]+ ?[KMG]B)<\/span>/i)?.[1] || '—';
       if (!link) throw new CmdError('No encontré el botón de descarga. Puede ser privado o estar caído.', 'MEDIAFIRE');
       await ctx.card({ title: 'MediaFire', rows: [['Archivo', clip(name, 60)], ['Tamaño', size], ['Enlace', url]] });
