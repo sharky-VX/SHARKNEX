@@ -1,3 +1,4 @@
+
 name: SHARKNEX APK
 
 on:
@@ -20,31 +21,159 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verificar proyecto Android
-        run: |
-          if [ ! -f gradlew ]; then
-            echo "ERROR: No existe gradlew en la raíz del repositorio."
-            echo "El repositorio necesita un proyecto Android con Gradle."
-            exit 1
-          fi
-          if [ ! -d app ]; then
-            echo "ERROR: No existe la carpeta app."
-            exit 1
-          fi
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Configurar Android
         uses: android-actions/setup-android@v4
 
-      - name: Instalar herramientas Android
+      - name: Instalar SDK
         run: |
-          sdkmanager --install "platform-tools"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses
 
-      - name: Dar permisos a Gradle
-        run: chmod +x gradlew
+      - name: Crear proyecto Android
+        run: |
+          mkdir -p app/src/main/java/com/sharky/sharknex
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "SHARKNEX"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.sharky.sharknex'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.sharky.sharknex'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:label="SHARKNEX"
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:allowBackup="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/sharky/sharknex/MainActivity.java <<'EOF'
+          package com.sharky.sharknex;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          import android.content.Intent;
+          import android.net.Uri;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUseWideViewPort(true);
+
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance()
+                      .setAcceptThirdPartyCookies(web, true);
+
+                  web.setWebChromeClient(new WebChromeClient());
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(
+                          WebView view, WebResourceRequest request) {
+                          Uri uri = request.getUrl();
+                          String host = uri.getHost();
+
+                          if ("sharknex-web.vercel.app".equalsIgnoreCase(host)
+                              || (host != null && host.endsWith(".vercel.app"))) {
+                              return false;
+                          }
+
+                          startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                          return true;
+                      }
+                  });
+
+                  if (state == null) {
+                      web.loadUrl("https://sharknex-web.vercel.app/");
+                  } else {
+                      web.restoreState(state);
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web != null && web.canGoBack()) {
+                      web.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle out) {
+                  if (web != null) web.saveState(out);
+                  super.onSaveInstanceState(out);
+              }
+          }
+          EOF
 
       - name: Compilar APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: gradle --no-daemon assembleDebug --stacktrace
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
