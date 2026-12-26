@@ -1,3 +1,4 @@
+import { authorOf } from '../lib/stickerauthor.js';
 import { toWebp, webpToPng, withExif } from '../lib/media.js';
 import { usageErr, CmdError } from '../lib/errors.js';
 import fs from 'node:fs';
@@ -6,7 +7,7 @@ import { cfg } from '../config.js';
 const clipPack = (q) => String(q).slice(0, 24);
 const meta = (ctx) => {
   const [a, b] = (ctx.text || '').split('|').map((s) => s.trim());
-  return { pack: a || 'SHARKNEX', author: b || `SHARKNEX ° ${ctx.pushName || ctx.uid}` };
+  return { pack: a || 'SHARKNEX', author: b || authorOf(ctx.pushName) };
 };
 
 import { imageSearch } from '../lib/imgsearch.js';
@@ -18,7 +19,7 @@ export default [
       const q = (ctx.text || '').trim();
       if (!q) throw usageErr('Escribe el tema. Ej: .spack gatos');
       const imgs = await imageSearch(q, 10);
-      const author = `SHARKNEX ° ${ctx.pushName || ctx.uid}`;
+      const author = authorOf(ctx.pushName);
       // se convierten todas a la vez y se mandan en orden
       const webps = await Promise.all(imgs.map((i) => toWebp(i.buf, { animated: false, pack: clipPack(q), author }).catch(() => null)));
       const ok = webps.filter(Boolean);

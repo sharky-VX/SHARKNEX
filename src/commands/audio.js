@@ -35,7 +35,17 @@ export default [
     run: async (ctx) => {
       const media = ctx.media(['video', 'audio', 'document', 'sticker']);
       if (!media) throw usageErr('Responde a cualquier audio, nota de voz, video o archivo de audio.');
-      const opus = await toOpus(await media.download());
+      const buf = await media.download();
+      let opus;
+      if (media.kind === 'sticker') {
+        // los stickers no traen sonido propio: se recupera el que el bot guardó al crearlo (.ss / .sa)
+        const { createRequire } = await import('node:module');
+        const SS = createRequire(import.meta.url)('../lib/soundsticker.cjs');
+        opus = SS.recallAudio(buf);
+        if (!opus?.length) throw new CmdError('Ese sticker no tiene sonido guardado. Solo puedo sacar el audio de stickers creados con .ss o .sa.', 'AUDIO');
+      } else {
+        opus = await toOpus(buf);
+      }
       if (!opus?.length) throw new CmdError('No encontré sonido en ese archivo.', 'AUDIO');
       saveAudio(ctx.uid, opus);
       await ctx.card({ title: 'Audio guardado', body: 'Audio guardado. Ahora responde a un sticker o imagen con .sa', rows: [['Duración', 'hasta 30 s']] });
@@ -60,7 +70,15 @@ export default [
         // sticker o imagen estática: se convierte en una animación de 10 s para que lleve audio
         webp = await staticToAnim(buf, media.kind === 'sticker' ? 'webp' : 'jpg', 10);
       }
-      await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, sec);
+      try {
+        await sendSoundSticker(ctx.sock, ctx.chat, webp, opus, ctx.m, sec);
+      } catch (e) {
+        // si no se pudo mezclar el audio, se manda el sticker sin sonido y se avisa
+        const { sendPlainSticker } = await import('../lib/soundsticker.cjs').catch(() => ({}));
+        if (sendPlainSticker) await sendPlainSticker(ctx.sock, ctx.chat, webp, ctx.m).catch(() => {});
+        else await ctx.send({ sticker: webp }, { quoted: ctx.m });
+        await ctx.send({ text: 'El audio no se pudo poner en este sticker. Lo mandé sin sonido.' }, { quoted: ctx.m });
+      }
     },
   },
 ];
