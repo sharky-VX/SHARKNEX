@@ -15,7 +15,9 @@ const ownerOf = (rec) => (rec.type === 'main' ? cfg.ownerName : db.users.data.li
 
 // Banner público y enlace a la web (sirve en cualquier WhatsApp, sin descargar la imagen)
 const WEB = 'https://sharknex-web.vercel.app';
-const FOOT = '𝘗𝘰𝘸𝘦𝘳𝘦𝘥 𝘣𝘺 𝘚𝘩𝘢𝘳𝘬𝘺';
+const FOOT = '𓆩 ᴘᴏᴡᴇʀᴇᴅ ʙʏ 𓆪 𝑺𝑯𝑨𝑹𝑲𝒀 ♛';
+// parte un texto largo en mensajes de hasta ~3500 caracteres, cortando entre bloques
+const splitText = (t, max = 3500) => { const out = []; let cur = ''; for (const b of t.split('\n\n')) { if ((cur + '\n\n' + b).length > max && cur) { out.push(cur); cur = b; } else cur = cur ? cur + '\n\n' + b : b; } if (cur) out.push(cur); return out; };
 const webAd = (title, thumb) => ({ externalAdReply: { title: title || 'SHARKNEX', body: FOOT, thumbnail: thumb, sourceUrl: WEB, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false } });
 
 function header(ctx) {
@@ -80,10 +82,10 @@ async function menu(ctx) {
     // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
     const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
     const full = `${header(ctx)}\n\n${all}`;
-    // banner público (web): WhatsApp lo carga solo, sin descargarlo; al tocarlo abre la web
-    // la miniatura va dentro del mensaje (así se ve en cualquier WhatsApp); al tocarla abre la web
-    const thumb = await smallBanner(rec, img);
-    return ctx.send({ text: full, mentions, contextInfo: webAd(rec.name || cfg.brand, thumb) }, opts);
+    // mensajes normales (no reenviados de canal): la imagen completa, sin recortar, y después el menú en partes
+    await ctx.send({ image: img, caption: FOOT }, { quoted: ctx.m });
+    for (const part of splitText(full)) await ctx.send({ text: part, mentions }, { quoted: ctx.m });
+    return;
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {
