@@ -137,3 +137,33 @@ details.pw summary{cursor:pointer;color:var(--mu);font-size:13px;list-style:none
 .logincard .err{margin-top:10px;font-size:13px;text-align:center}
 .gwrap{margin-top:14px}
 @media(min-width:860px){.login-only{padding-top:56px}.logincard{width:420px}}
+
+/* ── Vincular: cabecera animada, temporizador, avisos ── */
+.vhero{display:flex;align-items:center;gap:18px;padding:22px}
+.vring{position:relative;width:86px;height:86px;flex:0 0 86px;display:grid;place-items:center}
+.vring span{position:absolute;inset:0;border-radius:50%;border:2px solid var(--v);opacity:0;animation:vping 2.6s ease-out infinite}
+.vring span:nth-child(2){animation-delay:.9s}
+.vring span:nth-child(3){animation-delay:1.8s}
+.vring i{width:34px;height:52px;border:3px solid var(--tx);border-radius:9px;position:relative;box-shadow:0 0 18px -2px var(--v);animation:vfloat 3s ease-in-out infinite}
+.vring i::after{content:"";position:absolute;left:50%;bottom:5px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--tx)}
+@keyframes vping{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.7);opacity:0}}
+@keyframes vfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.glow{text-shadow:0 0 22px rgba(139,92,246,.55)}
+.vbox{animation:vrise .5s ease both}
+@keyframes vrise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.vwait{display:flex;align-items:center;gap:14px}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:var(--v);animation:vspin .8s linear infinite;flex:0 0 22px}
+@keyframes vspin{to{transform:rotate(360deg)}}
+.vcode{animation:vrise .45s ease both}
+.vtimer{margin-top:14px}
+.vbar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.vbar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,var(--v),var(--v3));box-shadow:0 0 14px var(--v);transition:width .5s linear}
+.pulse{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--v3);margin-right:6px;animation:vblink 1.2s ease-in-out infinite;vertical-align:middle}
+@keyframes vblink{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
+.vok{text-align:center;animation:vrise .5s ease both}
+.vok .check{width:86px;height:86px;margin:4px auto 10px;display:block}
+.vok .check circle{fill:none;stroke:#34d399;stroke-width:2.5;stroke-dasharray:152;stroke-dashoffset:152;animation:vdraw .7s ease forwards}
+.vok .check path{fill:none;stroke:#34d399;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:vdraw .5s .6s ease forwards}
+@keyframes vdraw{to{stroke-dashoffset:0}}
+.vexp{text-align:center;animation:vrise .4s ease both}
+@media (prefers-reduced-motion:reduce){.vring span,.vring i,.vbox,.vcode,.vok,.spin,.pulse{animation:none!important}.vok .check circle,.vok .check path{stroke-dashoffset:0}}

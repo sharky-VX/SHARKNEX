@@ -30,8 +30,8 @@ function applyTheme() {
 }
 const brandHtml = () => { const n = S.brand; const k = Math.ceil(n.length / 2); return `<span class="brandbox"><img class="logo" src="/logo.webp" alt="" width="46" height="46"><span class="brand">${esc(n.slice(0, k))}<em>${esc(n.slice(k))}</em></span></span>`; };
 
-const NAV = [['inicio', 'Inicio', 'home'], ['ellen', 'Ellen', 'spark'], ['subbots', 'Sub bots', 'bots'], ['bot', 'Tu bot', 'bot']];
-const MORE = [['shark', 'SHARK (IA)', 'spark'], ['vincular', 'Vincular', 'link'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
+const NAV = [['inicio', 'Inicio', 'home'], ['vincular', 'Vincular', 'link'], ['ellen', 'Ellen', 'spark'], ['subbots', 'Sub bots', 'bot'], ['bot', 'Tu bot', 'bot']];
+const MORE = [['shark', 'SHARK (IA)', 'spark'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
 function nav(cur) {
   const a = (l, x) => l.map(([k, t, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}">${ico(i)}${t}</a>`).join('');
   $('side').innerHTML = `${brandHtml()}${a(NAV)}${a(MORE)}`;
@@ -105,12 +105,14 @@ V.vincular = async () => {
   const { bots } = await api('/bots'); const admin = S.me.user.role === 'admin';
   const main = bots.find((b) => b.type === 'main');
   const opts = (admin && main && !main.linked ? `<option value="${main.id}">Bot principal (${esc(main.name)})</option>` : '') + '<option value="new">Nuevo sub bot</option>';
-  return `<h2 class="fd">Vincular un número</h2><p class="mu">Se usa el código fijo de SHARKNEX. El número queda enlazado como dispositivo.</p>
-  <div class="card cut mt" id="vbox"><label for="vt">Qué vas a vincular</label><select id="vt">${opts}</select>
+  return `<section class="vhero card hi"><div class="vring" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+  <div><h2 class="fd glow">Vincula tu número</h2><p class="mu">Conecta tu WhatsApp en un minuto, sin contraseña: solo escribes un código.</p></div></section>
+  <div class="card cut mt vbox"><label for="vt">Qué vas a vincular</label><select id="vt">${opts}</select>
   <div id="vn"><label for="vname">Nombre del bot</label><input id="vname" type="text" maxlength="24" value="ELLEN JOE"></div>
   <label for="vnum">Número con código de país, sin + ni espacios</label><input id="vnum" type="tel" inputmode="numeric" placeholder="584228157928">
   <button class="btn cut mt" data-act="pair">Generar código</button></div><div id="vres"></div>`;
 };
+V.vincular.after = () => { const t = $('vt'); const sync = () => { $('vn').hidden = t.value !== 'new'; }; t.onchange = sync; sync(); };
 V.vincular.after = () => { const t = $('vt'); const sync = () => { $('vn').hidden = t.value !== 'new'; }; t.onchange = sync; sync(); };
 
 V.subbots = async () => {
@@ -168,22 +170,41 @@ V.info = async () => {
 // ───── acciones ─────
 const A = {
   pair: async () => {
-    const t = $('vt').value; const num = $('vnum').value.trim();
+    const t = $('vt').value; const num = $('vnum').value.replace(/\D/g, '');
     if (!num) throw new Error('Escribe el número.');
-    $('vres').innerHTML = '<div class="card cut mt mu">Pidiendo el código a WhatsApp...</div>';
+    $('vres').innerHTML = '<div class="card cut mt vwait"><div class="spin"></div><p class="mu">Pidiendo el código a WhatsApp...</p></div>';
     let id = t;
     if (t === 'new') id = (await api('/bots', 'POST', { name: $('vname').value })).bot.id;
     const r = await api(`/bots/${id}/pair`, 'POST', { number: num });
-    $('vres').innerHTML = `<div class="card hi cut mt"><p class="mu">Escribe este código en WhatsApp</p><div class="code cut mt">${esc(r.code)}</div><div class="step mt"><b>1</b><span>Abre WhatsApp y entra a Dispositivos vinculados.</span></div><div class="step"><b>2</b><span>Toca Vincular un dispositivo y luego Vincular con número de teléfono.</span></div><div class="step"><b>3</b><span>Escribe el código. Esta pantalla avisará cuando conecte.</span></div><p id="vst" class="mu sm mt">Esperando...</p></div>`;
-    clearInterval(S.timer);
+    const exp = r.expiresAt > 1e12 ? r.expiresAt : Date.now() + 120000;
+    const total = Math.max(1000, exp - Date.now());
+    $('vres').innerHTML = `<div class="card hi cut mt vcode"><p class="mu">Escribe este código en WhatsApp</p>
+      <div class="code cut mt" id="vcode">${esc(r.code)}</div>
+      <div class="vtimer"><div class="vbar"><i id="vbar"></i></div><p class="mu sm">Vence en <b id="vsec">--:--</b></p></div>
+      <div class="step mt"><b>1</b><span>Abre WhatsApp → Dispositivos vinculados.</span></div>
+      <div class="step"><b>2</b><span>Toca Vincular un dispositivo y escribe el código.</span></div>
+      <p class="mu sm mt"><span class="pulse"></span> Esperando que escribas el código...</p></div>`;
+    clearInterval(S.timer); clearInterval(S.tick);
+    S.tick = setInterval(() => {
+      const left = Math.max(0, exp - Date.now());
+      if ($('vsec')) $('vsec').textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+      if ($('vbar')) $('vbar').style.width = `${(left / total) * 100}%`;
+      if (left <= 0) clearInterval(S.tick);
+    }, 500);
     S.timer = setInterval(async () => {
       try {
         const { bot } = await api(`/bots/${id}`);
-        if (bot.status === 'online') { clearInterval(S.timer); $('vres').innerHTML = `<div class="card hi cut mt"><h3 class="ok">Bot vinculado</h3><p class="mu">+${esc(bot.number)} ya responde. Escribe menu en WhatsApp.</p><a class="btn cut mt" href="#/bot/${id}">Personalizar</a></div>`; }
-        else if (bot.status === 'idle') { clearInterval(S.timer); $('vst').innerHTML = `<span class="err">${esc(bot.error || 'El código venció.')}</span>`; }
-      } catch { /* sigue */ }
+        if (bot.status === 'online') {
+          clearInterval(S.timer); clearInterval(S.tick);
+          $('vres').innerHTML = `<div class="card hi cut mt vok"><svg class="check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><h3 class="ok">Número vinculado</h3><p class="mu">+${esc(bot.number)} ya responde. Escribe menu en WhatsApp.</p><a class="btn cut mt" href="#/bot/${id}">Personalizar</a></div>`;
+        } else if (bot.status === 'idle' || Date.now() > exp + 5000) {
+          clearInterval(S.timer); clearInterval(S.tick);
+          $('vres').innerHTML = `<div class="card cut mt vexp"><h3 class="err">El código venció</h3><p class="mu">${esc(bot.error || 'Genera un código nuevo.')}</p><button class="btn cut mt" data-act="reloadvinc">Generar otro código</button></div>`;
+        }
+      } catch { /* sigue intentando */ }
     }, 2500);
   },
+  reloadvinc: async () => { route(); },
   restart: async (el) => { await api(`/bots/${el.dataset.id}/restart`, 'POST'); toast('Reiniciando'); route(); },
   del: async (el) => { if (!confirm('¿Eliminar este bot y cerrar su sesión?')) return; await api(`/bots/${el.dataset.id}`, 'DELETE'); route(); },
   nobanner: async () => { await api(`/bots/${document.querySelector('[data-act=savebot]').dataset.id}/banner`, 'DELETE'); route(); },
