@@ -34,6 +34,8 @@ export async function ytdlp(url, kind) {
     '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s@@%(thumbnail)s', '--no-simulate',
     '--max-filesize', `${cfg.maxFileMB}M`, '--concurrent-fragments', '4', '-f', fmt, '-o', out];
   if (cfg.ytdlpCookies) args.push('--cookies', cfg.ytdlpCookies);
+  // proxy propio (YTDLP_PROXY, p. ej. http://usuario:clave@host:puerto) para salir por otra IP
+  if (cfg.ytdlpProxy) args.push('--proxy', cfg.ytdlpProxy);
   args.push(url);
   let stdout = '';
   try {
