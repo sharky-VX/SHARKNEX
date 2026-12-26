@@ -13,6 +13,11 @@ import { CmdError } from '../lib/errors.js';
 const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const ownerOf = (rec) => (rec.type === 'main' ? cfg.ownerName : db.users.data.list[rec.owner]?.name || cfg.ownerName);
 
+// Banner público y enlace a la web (sirve en cualquier WhatsApp, sin descargar la imagen)
+const WEB = 'https://sharknex-web.vercel.app';
+const FOOT = '𝘗𝘰𝘸𝘦𝘳𝘦𝘥 𝘣𝘺 𝘚𝘩𝘢𝘳𝘬𝘺';
+const webAd = (title, body) => ({ externalAdReply: { title: title || 'SHARKNEX', body: body || FOOT, thumbnailUrl: `${WEB}/banner.jpg`, sourceUrl: WEB, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false } });
+
 function header(ctx) {
   const rec = ctx.rt.rec;
   const rows = [
@@ -75,15 +80,8 @@ async function menu(ctx) {
     // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
     const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
     const full = `${header(ctx)}\n\n${all}`;
-    const thumb = await smallBanner(rec, img);
-    try {
-      return await ctx.send({ image: img, caption: full, mentions }, opts);
-    } catch {
-      return ctx.send({
-        text: full, mentions,
-        contextInfo: { externalAdReply: { title: cfg.channelName, body: `${rec.name || cfg.brand} · ${reg.commands.length} comandos`, thumbnail: thumb, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
-      }, opts);
-    }
+    // banner público (web): WhatsApp lo carga solo, sin descargarlo; al tocarlo abre la web
+    return ctx.send({ text: `${full}\n\n${FOOT}`, mentions, contextInfo: webAd(`${rec.name || cfg.brand}`, `${reg.commands.length} comandos`) }, opts);
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {
