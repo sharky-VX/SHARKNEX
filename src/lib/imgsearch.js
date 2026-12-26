@@ -44,11 +44,13 @@ export async function imageSearch(q, n = 16) {
   const cands = [];
   for (const arr of parts) for (const c of arr) if (c.img && !seen.has(c.img)) { seen.add(c.img); cands.push(c); }
   if (!cands.length) throw new Error('No encontré imágenes.');
-  const pool = cands.slice(0, n + 6); // solo se descargan las necesarias, todas en paralelo
-  const res = await Promise.all(pool.map(async (c) => {
-    try { const b = await getBuf(c.img, { timeout: 6000, headers: { ...H, referer: 'https://www.pinterest.com/' } }); return isImg(b) ? { ...c, buf: b } : null; } catch { return null; }
-  }));
-  const got = res.filter(Boolean).slice(0, n);
+  // se descargan por lotes en paralelo hasta juntar las n imágenes (muchas enlaces fallan)
+  const got = [];
+  const tryOne = async (c) => { try { const b = await getBuf(c.img, { timeout: 10000, headers: { ...H, referer: 'https://www.pinterest.com/' } }); return isImg(b) ? { ...c, buf: b } : null; } catch { return null; } };
+  for (let i = 0; i < cands.length && got.length < n; i += 8) {
+    const lote = await Promise.all(cands.slice(i, i + 8).map(tryOne));
+    for (const r of lote) if (r && got.length < n) got.push(r);
+  }
   if (!got.length) throw new Error('Encontré enlaces pero no pude descargar las imágenes.');
   return got;
 }
