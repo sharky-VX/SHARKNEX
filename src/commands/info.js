@@ -82,10 +82,16 @@ async function menu(ctx) {
     // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
     const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
     const full = `${header(ctx)}\n\n${all}`;
-    // mensajes normales (no reenviados de canal): la imagen completa, sin recortar, y después el menú en partes
-    await ctx.send({ image: img, caption: FOOT }, { quoted: ctx.m });
-    for (const part of splitText(full)) await ctx.send({ text: part, mentions }, { quoted: ctx.m });
-    return;
+    // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
+    const thumb = await smallBanner(rec, img);
+    try {
+      return await ctx.send({ image: img, caption: full, mentions }, opts);
+    } catch {
+      return ctx.send({
+        text: full, mentions,
+        contextInfo: { externalAdReply: { title: cfg.channelName, body: `${rec.name || cfg.brand} · ${reg.commands.length} comandos`, thumbnail: thumb, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
+      }, opts);
+    }
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {
