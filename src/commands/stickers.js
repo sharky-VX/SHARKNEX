@@ -98,7 +98,23 @@ export default [
       if (media.kind === 'video' && media.seconds > 20) throw new CmdError('El video debe durar menos de 20 segundos.');
       const { pack, author } = meta(ctx);
       const buf = await media.download();
-      const webp = media.kind === 'sticker' ? await withExif(buf, pack, author) : await toWebp(buf, { animated: media.kind === 'video', pack, author });
+      if (media.kind === 'sticker') {
+        // al cambiar la descripción, el sticker conserva su sonido si el bot lo tiene guardado
+        const { createRequire } = await import('node:module');
+        const SS = createRequire(import.meta.url)('../lib/soundsticker.cjs');
+        const out = await withExif(buf, pack, author);
+        const opus = SS.recallAudio(buf);
+        if (opus?.length) {
+          const { probeSec, sendSoundSticker } = await import('../lib/ssaudio.js');
+          const sec = Math.min(30, await probeSec(opus).catch(() => 10));
+          SS.rememberAudio(out, opus);
+          await sendSoundSticker(ctx.sock, ctx.chat, out, opus, ctx.m, sec);
+          return;
+        }
+        await ctx.send({ sticker: out });
+        return;
+      }
+      const webp = await toWebp(buf, { animated: media.kind === 'video', pack, author });
       await ctx.send({ sticker: webp });
     },
   },
