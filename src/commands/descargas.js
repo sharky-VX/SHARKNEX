@@ -75,8 +75,9 @@ async function youtube(ctx, kind) {
   try {
     return await youtubeCore(ctx, kind);
   } catch (e) {
-    if (e?.user) throw e;
-    // YouTube bloqueó la descarga: se busca la canción en fuentes abiertas
+    // Conserva los errores de uso y límites; los fallos de extracción pasan al respaldo.
+    if (e?.showUsage || /^Dura /.test(e?.message || '') || /archivo pesa demasiado/i.test(e?.message || '')) throw e;
+    // Si YouTube no entrega el audio, intenta encontrar una copia con permiso en fuentes abiertas.
     const { openAudio } = await import('../lib/musicOpen.js');
     const q = ctx.text || ctx.quoted?.text || '';
     const alt = await openAudio(q).catch(() => null);
