@@ -42,20 +42,21 @@ export function probeSec(buf) {
 const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${SIZE}:${SIZE}`, 'setsar=1', 'format=yuva420p'].join(',');
 const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '5', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
-// Siempre la duración completa (máx. 30 s). Se busca la calidad más alta que WhatsApp
-// permita guardar (~1 MB). Si ninguna cabe, se manda la de menor peso (nunca se acorta).
+// Siempre la duración completa (máx. 30 s) y máximo 1 MB.
+// Búsqueda de la mejor calidad a 20 fps que quepa en 1 MB; solo si no cabe, baja los fps.
 export async function buildAnimated(buf, sec) {
-  const tries = [{ fps: 20, q: 40 }, { fps: 20, q: 30 }, { fps: 15, q: 26 }, { fps: 15, q: 20 }, { fps: 12, q: 16 }];
-  let best = null;
-  for (const t of tries) {
-    try {
-      const w = await webp(buf, sec, t.fps, t.q);
-      if (!w || w.length < 2500 || !isAnimatedWebp(w)) continue;
-      if (w.length <= MAX_WEBP) return w;
-      if (!best || w.length < best.length) best = w;
-    } catch { /* siguiente calidad */ }
+  let lo = 8, hi = 75, best = null;
+  for (let i = 0; i < 6 && lo <= hi; i++) {
+    const q = Math.floor((lo + hi) / 2);
+    const w = await webp(buf, sec, 20, q).catch(() => null);
+    if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) { best = w; lo = q + 1; }
+    else hi = q - 1;
   }
   if (best) return best;
+  for (const fps of [15, 12, 10]) {
+    const w = await webp(buf, sec, fps, 12).catch(() => null);
+    if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
+  }
   throw new Error('No se pudo generar la animación');
 }
 
