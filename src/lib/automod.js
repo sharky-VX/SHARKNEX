@@ -4,7 +4,14 @@ import { db } from './db.js';
 import { cfg } from '../config.js';
 import { num } from './msg.js';
 
+// Ellen vigila el grupo solo si un admin se lo pide ("ellen cuida el grupo").
+// Solo da warn si además un admin le da permiso ("ellen puedes dar warn").
+// Si no es admin, solo avisa al grupo (sin warn y sin escribir en privado).
+export const guardOf = (chat) => (db.chats.data.groups[chat] ||= {});
+
 export async function autoModImage(rt, m, chat, sender) {
+  const g = guardOf(chat);
+  if (!g.ellenGuard) return;
   const sock = rt.sock;
   const { WA } = await import('./wa.js');
   const buf = await WA.downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage }).catch(() => null);
@@ -19,18 +26,32 @@ export async function autoModImage(rt, m, chat, sender) {
   const j = JSON.parse((raw.match(/\{[\s\S]*\}/) || ['{}'])[0] || '{}');
   if (!j.infringe) return;
 
-  const w = ((db.chats.data.groups[chat] ||= {}).warns ||= {});
+  // motivo dicho con la voz de Ellen
+  const motivo = await gemini({
+    system: 'Eres Ellen Joe: directa, algo sarcástica y con carácter. Hablas corto.',
+    text: `Di en una frase corta, con tu voz, por qué esta imagen no se permite en el grupo: ${j.razon || 'incumple las reglas'}.`,
+    key: cfg.geminiKey, maxTokens: 60, models: ['gemini-flash-lite-latest'],
+  }).catch(() => j.razon || 'incumple las reglas');
+  const razon = String(motivo).trim().replace(/\s+/g, ' ').slice(0, 200);
+
+  const botNum = sock.user?.id ? num(sock.user.id) : '';
+  const botAdmin = !!meta?.participants?.some((p) => p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).some((x) => num(x) === botNum));
+  if (!g.ellenWarnPerm || !botAdmin) {
+    // sin permiso o sin ser admin: solo avisa en el grupo
+    return sock.sendMessage(chat, { text: `✦ Ojo, esto no cumple las reglas: ${razon}\n> ✎ Admins, revisen.` });
+  }
+
+  const w = (g.warns ||= {});
   const id = num(sender);
   const n = (w[id]?.n || 0) + 1;
-  w[id] = { n, last: j.razon || 'imagen no permitida' };
+  w[id] = { n, last: razon };
   db.chats.save();
-  // quita la imagen si el bot es admin
   await sock.sendMessage(chat, { delete: m.key }).catch(() => {});
   const name = m.pushName || 'usuario';
   if (n >= 3) {
     await sock.groupParticipantsUpdate(chat, [sender], 'remove').catch(() => {});
     delete w[id]; db.chats.save();
-    return sock.sendMessage(chat, { text: `✦ EXPULSADO\n> ✎ @${name} llegó a 3 advertencias.\n> ✎ Última razón: ${j.razon || 'imagen no permitida'}`, mentions: [sender] });
+    return sock.sendMessage(chat, { text: `✦ EXPULSADO\n> ✎ @${name} llegó a 3 advertencias.\n> ✎ ${razon}`, mentions: [sender] });
   }
-  await sock.sendMessage(chat, { text: `✦ ADVERTENCIA AUTOMÁTICA\n> ✎ Usuario: @${name}\n> ✎ Advertencias: ${n} de 3\n> ✎ Razón: ${j.razon || 'imagen no permitida'}`, mentions: [sender] });
+  await sock.sendMessage(chat, { text: `✦ ADVERTENCIA\n> ✎ Usuario: @${name}\n> ✎ Advertencias: ${n} de 3\n> ✎ ${razon}`, mentions: [sender] });
 }

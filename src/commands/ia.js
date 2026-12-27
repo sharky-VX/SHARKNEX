@@ -98,6 +98,21 @@ export default [
       const hint = media ? { image: 'Describe esta imagen.', audio: 'Escucha este audio y responde a lo que dice.', sticker: 'Mira este sticker y responde con lo que expresa.', video: 'Mira este video y dime qué pasa.' }[media.kind] : '';
       const q = (ctx.text || ctx.quoted?.text || hint) + (songInfo ? `\n[${songInfo}]` : '');
       if (!q) throw usageErr('Dime algo. No adivino.');
+      // órdenes de admin: vigilar el grupo y dar permiso de warn (solo las da un admin)
+      if (ctx.isGroup) {
+        const meta = await ctx.group().catch(() => null);
+        const adm = !!meta?.participants?.some((p) => p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).some((x) => num(x) === num(ctx.sender)));
+        if (adm) {
+          const low = q.toLowerCase();
+          const { guardOf } = await import('../lib/automod.js');
+          const g = guardOf(ctx.chat);
+          if (/cuida el grupo/.test(low)) g.ellenGuard = true;
+          if (/(ya no|deja de|descansa).{0,12}cuid/.test(low)) { g.ellenGuard = false; g.ellenWarnPerm = false; }
+          if (/puedes dar warn|puedes poner warn|da warns|puedes advertir/.test(low)) g.ellenWarnPerm = true;
+          if (/no puedes dar warn|no des warn|ya no des warn/.test(low)) g.ellenWarnPerm = false;
+          db.chats.save();
+        }
+      }
       const out = waFormat(await gemini({ system: system(ctx) + '\n' + (await identityCtx(ctx)), history: (image || images.length) ? [] : history(ctx), text: q, image, images, maxTokens: 400 }));
       if (!image && !images.length) remember(ctx, q, out);
       await plain(ctx, out);
