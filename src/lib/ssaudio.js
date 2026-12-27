@@ -11,9 +11,26 @@ const SS = require('./soundsticker.cjs');
 export const { isAnimatedWebp } = SS;
 // Duración del audio adjunto: WhatsApp la usa para saber cuánto suena el sticker
 // Todo sticker con audio lleva la misma descripción: 𓆩 𝗦𝗛𝗔𝗥𝗞𝗡𝗘𝗫𝕏 𓆪 ° @usuario
-export const sendSoundSticker = async (sock, jid, webp, opus, quoted, seconds) => {
+// Regla: ningún sticker animado pasa de 1 MB. Si pesa más, se vuelve a codificar con menos
+// calidad y resolución, sin cambiar la duración.
+const fitOneMB = async (buf, sec) => {
+  const plan = [{ fps: 15, q: 40, size: 512 }, { fps: 15, q: 30, size: 480 }, { fps: 12, q: 22, size: 400 },
+    { fps: 12, q: 14, size: 360 }, { fps: 10, q: 10, size: 320 }, { fps: 10, q: 5, size: 256 }];
+  for (const t of plan) {
+    const w = await withTimeout(webp(buf, sec, t.fps, t.q, t.size), 90000).catch(() => null);
+    if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
+  }
+  return null;
+};
+export const sendSoundSticker = async (sock, jid, webpIn, opus, quoted, seconds) => {
   const { withExif } = await import('./media.js');
   const { authorOf } = await import('./stickerauthor.js');
+  let webp = webpIn;
+  if (webp.length > MAX_WEBP) {
+    const fitted = await fitOneMB(webp, seconds || 10);
+    if (!fitted) throw new Error('No se pudo hacer el sticker de 1 MB o menos');
+    webp = fitted;
+  }
   const tagged = await withExif(webp, 'SHARKNEX', authorOf(quoted?.pushName)).catch(() => webp);
   return SS.sendSoundSticker(sock, jid, tagged, opus, quoted, seconds);
 };
