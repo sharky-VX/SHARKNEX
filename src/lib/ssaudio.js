@@ -42,17 +42,19 @@ export function probeSec(buf) {
 const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${SIZE}:${SIZE}`, 'setsar=1', 'format=yuva420p'].join(',');
 const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '5', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
-// Duración completa (máx. 30 s), máximo 1 MB y rápido: una pasada con calidad según la duración.
-// Solo si pesa más de 1 MB se hacen hasta dos reintentos con menos calidad.
+// Reglas: duración = la del video, o 30 s exactos si es más largo (nunca se acorta).
+// Calidad según el largo: más corto = más calidad y más rápido. Si pesa más de 1 MB,
+// un reintento con menos calidad. Cada codificación tiene límite de tiempo.
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo')), ms))]);
 export async function buildAnimated(buf, sec) {
-  const base = sec <= 12 ? 55 : sec <= 20 ? 42 : 34;
-  const plan = [{ fps: 20, q: base }, { fps: 20, q: base - 12 }, { fps: 15, q: base - 18 }];
+  const q = sec <= 6 ? 60 : sec <= 12 ? 52 : sec <= 20 ? 44 : 36;
+  const plan = [{ fps: 20, q }, { fps: 15, q: q - 14 }, { fps: 12, q: 12 }];
   for (const t of plan) {
-    const w = await webp(buf, sec, t.fps, Math.max(8, t.q)).catch(() => null);
+    const w = await withTimeout(webp(buf, sec, t.fps, t.q), 90000).catch(() => null);
     if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
   }
-  // último recurso: que siempre salga, con la duración completa
-  const w = await webp(buf, sec, 12, 10).catch(() => null);
+  // último recurso: sigue siendo la duración completa
+  const w = await withTimeout(webp(buf, sec, 12, 8), 90000).catch(() => null);
   if (w && isAnimatedWebp(w)) return w;
   throw new Error('No se pudo generar la animación');
 }
