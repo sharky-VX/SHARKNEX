@@ -78,7 +78,8 @@ export default [
           buildAnimated(buf, max).catch(() => null),
           buildOpus(buf, max).catch(() => null),
         ]);
-        let webp = webpFirst && webpFirst.length <= 1000 * 1024 ? webpFirst : null;
+        // calidad alta: se manda la duración completa aunque pese más de 1 MB
+        let webp = webpFirst;
         let sec = max;
         if (!webp) {
           // pesa más de 1 MB: se acorta la duración hasta que quepa
