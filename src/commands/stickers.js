@@ -66,7 +66,7 @@ export default [
           for (const b of bufs) {
             if (opus) {
               // cada imagen se vuelve una animación de la misma duración del audio, con el sonido
-              const w = SSA.isAnimatedWebp(b) ? await SSA.buildAnimated(b, sec).catch(() => null) : await SSA.staticToAnim(b, 'jpg', sec).catch(() => null);
+              const w = SSA.isAnimatedWebp(b) ? await SSA.buildAnimated(b, sec).catch(() => null) : await SSA.imageToAnimFit(b, 'jpg', sec).catch(() => null);
               if (w) { await SSA.sendSoundSticker(ctx.sock, ctx.chat, w, opus, ctx.m, sec); continue; }
             }
             const w = await toWebp(b, { animated: SSA.isAnimatedWebp(b), pack, author, seconds: 6 });

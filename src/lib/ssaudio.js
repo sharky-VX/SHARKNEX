@@ -22,6 +22,23 @@ const fitOneMB = async (buf, sec) => {
   }
   return null;
 };
+// Imagen fija -> sticker animado de la duración del audio, máximo 1 MB.
+// Una imagen fija no necesita muchos fotogramas, así que se codifica rápido.
+export async function imageToAnimFit(buf, ext = 'jpg', sec = 10) {
+  const plan = [{ fps: 2, q: 50, size: 512 }, { fps: 2, q: 35, size: 512 }, { fps: 2, q: 25, size: 400 }, { fps: 2, q: 15, size: 320 }, { fps: 2, q: 8, size: 256 }];
+  const inp = tmpFile(ext); fs.writeFileSync(inp, buf);
+  try {
+    for (const t of plan) {
+      const out = tmpFile('webp');
+      try {
+        await ffmpeg(['-y', '-loop', '1', '-t', String(sec), '-i', inp, '-vf', `fps=${t.fps},scale=${t.size}:${t.size}:force_original_aspect_ratio=increase:flags=lanczos,crop=${t.size}:${t.size},format=yuva420p`, '-c:v', 'libwebp', '-q:v', String(t.q), '-compression_level', '2', '-loop', '0', '-an', out], { timeout: 90000 });
+        const w = fs.readFileSync(out);
+        if (w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
+      } catch { /* siguiente calidad */ } finally { rm(out); }
+    }
+    return null;
+  } finally { rm(inp); }
+}
 export const sendSoundSticker = async (sock, jid, webpIn, opus, quoted, seconds) => {
   const { withExif } = await import('./media.js');
   const { authorOf } = await import('./stickerauthor.js');
