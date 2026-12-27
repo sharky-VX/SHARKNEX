@@ -47,15 +47,29 @@ export default [
       if (link && /tiktok\.com|vt\.tiktok/i.test(link)) {
         const { ttPhotos } = await import('../lib/ttphotos.js');
         const { isAnimatedWebp } = await import('../lib/ssaudio.js');
-        const { images } = await ttPhotos(link);
+        const { images, music } = await ttPhotos(link);
         if (images.length) {
           const { pack, author } = meta(ctx);
           const { getBuf } = await import('../lib/http.js');
-          const bufs = (await Promise.all(images.slice(0, 5).map((x) => getBuf(x, { timeout: 12000 }).catch(() => null)))).filter((b) => b && b.length > 500);
+          const SSA = await import('../lib/ssaudio.js');
+          // imágenes y audio a la vez: la música de la publicación va en cada sticker
+          const [bufs, musicBuf] = await Promise.all([
+            Promise.all(images.slice(0, 5).map((x) => getBuf(x, { timeout: 12000 }).catch(() => null))).then((a) => a.filter((b) => b && b.length > 500)),
+            music ? getBuf(music, { timeout: 20000 }).catch(() => null) : Promise.resolve(null),
+          ]);
           if (!bufs.length) throw new CmdError('No pude descargar las imágenes de ese TikTok.', 'SS');
+          let opus = null; let sec = 10;
+          if (musicBuf && musicBuf.length > 500) {
+            sec = Math.min(30, await SSA.probeSec(musicBuf).catch(() => 10));
+            opus = await SSA.buildOpus(musicBuf, sec).catch(() => null);
+          }
           for (const b of bufs) {
-            const anim = isAnimatedWebp(b);
-            const w = await toWebp(b, { animated: anim, pack, author, seconds: 6 });
+            if (opus) {
+              // cada imagen se vuelve una animación de la misma duración del audio, con el sonido
+              const w = SSA.isAnimatedWebp(b) ? await SSA.buildAnimated(b, sec).catch(() => null) : await SSA.staticToAnim(b, 'jpg', sec).catch(() => null);
+              if (w) { await SSA.sendSoundSticker(ctx.sock, ctx.chat, w, opus, ctx.m, sec); continue; }
+            }
+            const w = await toWebp(b, { animated: SSA.isAnimatedWebp(b), pack, author, seconds: 6 });
             await ctx.send({ sticker: w }, { quoted: ctx.m });
           }
           return;
