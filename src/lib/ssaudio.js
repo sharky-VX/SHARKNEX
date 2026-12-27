@@ -43,22 +43,14 @@ const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_
 const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '5', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
 export async function buildAnimated(buf, sec) {
-  // Buena calidad primero; si pesa más de 1 MB baja un poco la calidad (pocas pasadas para que sea rápido)
-  // Primera pasada rápida y de buena calidad (12 fps); si pesa más de 1 MB, baja un poco
-  // duración larga (cerca de 30 s): calidad que siempre queda bajo 1 MB, así se puede guardar el sticker
-  const tries = sec >= 20
-    ? [{ fps: 10, q: 16, s: sec }, { fps: 8, q: 12, s: sec }, { fps: 8, q: 10, s: Math.min(sec, 20) }]
-    : [{ fps: 12, q: 24, s: sec }, { fps: 10, q: 18, s: sec }, { fps: 8, q: 14, s: Math.min(sec, 15) }];
-  let best = null;
+  // calidad alta y 20 fps; el peso no importa. Se recorta a 30 s como máximo.
+  const tries = [{ fps: 20, q: 60, s: sec }, { fps: 15, q: 50, s: sec }, { fps: 12, q: 40, s: sec }];
   for (const t of tries) {
     try {
       const w = await webp(buf, t.s, t.fps, t.q);
-      if (!w || w.length < 2500 || !isAnimatedWebp(w)) continue;
-      if (w.length <= MAX_WEBP) return w;
-      best = w;
+      if (w && w.length >= 2500 && isAnimatedWebp(w)) return w;
     } catch { /* siguiente */ }
   }
-  if (best) return best;
   throw new Error('No se pudo generar la animación');
 }
 

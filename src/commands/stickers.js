@@ -59,7 +59,12 @@ export default [
             await ctx.send({ sticker: w }, { quoted: ctx.m });
           }
           return;
-        } file = (await ytdlp(link, 'video')).file; buf = fs.readFileSync(file); }
+        } // TikTok: primero se baja el video directo (rápido); si no responde, yt-dlp
+        const { getJson, getBuf } = await import('../lib/http.js');
+        const tk = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(link)}&hd=0`, { timeout: 12000 }).catch(() => null);
+        const play = tk?.data?.play || tk?.data?.hdplay;
+        if (play) buf = await getBuf(play.startsWith('/') ? `https://www.tikwm.com${play}` : play, { timeout: 30000 });
+        else { file = (await ytdlp(link, 'video')).file; buf = fs.readFileSync(file); } }
       else {
         const media = ctx.media(['video']);
         if (!media) throw usageErr('Responde a un video (máx. 30 s) o pega un enlace de TikTok.');
