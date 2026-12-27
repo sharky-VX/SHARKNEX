@@ -46,7 +46,9 @@ const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t
 // Búsqueda de la mejor calidad a 20 fps que quepa en 1 MB; solo si no cabe, baja los fps.
 export async function buildAnimated(buf, sec) {
   let lo = 8, hi = 75, best = null;
-  for (let i = 0; i < 6 && lo <= hi; i++) {
+  // menos pruebas cuando el video es corto: sale más rápido (los largos siguen con búsqueda completa)
+  const iters = sec <= 5 ? 3 : sec <= 12 ? 4 : 6;
+  for (let i = 0; i < iters && lo <= hi; i++) {
     const q = Math.floor((lo + hi) / 2);
     const w = await webp(buf, sec, 20, q).catch(() => null);
     if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) { best = w; lo = q + 1; }
