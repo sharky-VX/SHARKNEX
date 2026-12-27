@@ -66,7 +66,7 @@ export default [
         buf = await media.download();
       }
       try {
-        const max = Math.min(30, await probeSec(buf));
+        const max = Math.min(30, await probeSec(buf).catch(() => 30));
         const { pack, author } = meta(ctx);
         // Animación y audio se codifican al mismo tiempo para ahorrar tiempo
         const [webpFirst, opusFirst] = await Promise.all([

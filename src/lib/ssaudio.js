@@ -45,7 +45,10 @@ const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t
 export async function buildAnimated(buf, sec) {
   // Buena calidad primero; si pesa más de 1 MB baja un poco la calidad (pocas pasadas para que sea rápido)
   // Primera pasada rápida y de buena calidad (12 fps); si pesa más de 1 MB, baja un poco
-  const tries = [{ fps: 12, q: 24, s: sec }, { fps: 10, q: 18, s: sec }, { fps: 8, q: 14, s: Math.min(sec, 15) }];
+  // duración larga (cerca de 30 s): calidad que siempre queda bajo 1 MB, así se puede guardar el sticker
+  const tries = sec >= 20
+    ? [{ fps: 10, q: 16, s: sec }, { fps: 8, q: 12, s: sec }, { fps: 8, q: 10, s: Math.min(sec, 20) }]
+    : [{ fps: 12, q: 24, s: sec }, { fps: 10, q: 18, s: sec }, { fps: 8, q: 14, s: Math.min(sec, 15) }];
   let best = null;
   for (const t of tries) {
     try {
