@@ -1,6 +1,8 @@
 import { cfg } from '../config.js';
 import { db } from './db.js';
 import { registry } from '../commands/index.js';
+import { startDaily } from './daily.js';
+startDaily();
 import { runtime } from './registry.js';
 import { picOf } from './fast.js';
 import { touch } from './progress.js';
@@ -107,6 +109,11 @@ async function onMessage(rt, m, type) {
   const rec = rt.rec;
   let parsed = parseCommand(text, rec.prefixes?.length ? rec.prefixes : ['none']);
   let cmd = parsed && registry.byName.get(parsed.name);
+  // Privado del creador con el bot principal: responde la IA elegida sin escribir el comando
+  if (!cmd && !isGroup && text && (rt.id === 'main' || rt.type === 'main') && db.meta.data.privAI && db.meta.data.privAI !== 'off' && (fromMe || senderIds.some((j) => rt.owners.has(num(j))))) {
+    parsed = { used: '', name: db.meta.data.privAI, argText: text.trim(), noPrefix: true, auto: true };
+    cmd = registry.byName.get(db.meta.data.privAI);
+  }
   // SHARK automático (sharkauto on): responde a los mensajes del grupo, sin escribir su nombre
   if (!cmd && isGroup && !fromMe && text && db.chats.data.groups[chat]?.sharkAuto === true) {
     const lastS = rt.sharkAt?.get(chat) || 0;

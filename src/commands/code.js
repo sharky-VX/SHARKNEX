@@ -48,6 +48,13 @@ export default [
         if (!existing) await deleteBot(rec.id).catch(() => {});
         throw new CmdError(e.message, 'CODE');
       });
+      // si el sub bot es nuevo y no se vincula en 2 minutos, se elimina (no aparece en la web)
+      if (!existing) {
+        setTimeout(() => {
+          const cur = db.bots.data.list[rec.id];
+          if (cur && view(cur).status !== 'online') deleteBot(rec.id).catch(() => {});
+        }, 120000);
+      }
       const keys = await sendCode(ctx, r.shown, [
         '✦ Vincula tu WhatsApp en 4 pasos',
         '> ✎ 1. Abre WhatsApp y toca los tres puntos ⋮',
