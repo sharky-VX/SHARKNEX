@@ -135,7 +135,7 @@ async function onMessage(rt, m, type) {
   const isOwner = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
 
   // el menú no lleva reacciones de emoji
-  const react = cmd.name === 'menu' ? () => {} : reactor(sock, key);
+  const react = ['menu', 'ping'].includes(cmd.name) ? () => {} : reactor(sock, key);
   react('🕒');
 
   const pnJid = senderIds.find(isPn) || sender;

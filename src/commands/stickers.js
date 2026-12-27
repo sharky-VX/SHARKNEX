@@ -34,7 +34,7 @@ export default [
       const ok = webps.filter(Boolean);
       if (!ok.length) throw new CmdError('No pude preparar stickers de ese tema.', 'SPACK');
       await ctx.card({ title: 'Paquete', rows: [['Tema', clipPack(q)], ['Stickers', ok.length]], foot: false }).catch(() => {});
-      for (const w of ok) await ctx.send({ sticker: w });
+      for (const w of ok) await ctx.send({ sticker: w }, { quoted: ctx.m });
     },
   },
   {
@@ -111,11 +111,11 @@ export default [
           await sendSoundSticker(ctx.sock, ctx.chat, out, opus, ctx.m, sec);
           return;
         }
-        await ctx.send({ sticker: out });
+        await ctx.send({ sticker: out }, { quoted: ctx.m });
         return;
       }
       const webp = await toWebp(buf, { animated: media.kind === 'video', pack, author });
-      await ctx.send({ sticker: webp });
+      await ctx.send({ sticker: webp }, { quoted: ctx.m });
     },
   },
   {
