@@ -42,23 +42,18 @@ export function probeSec(buf) {
 const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${SIZE}:${SIZE}`, 'setsar=1', 'format=yuva420p'].join(',');
 const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '5', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
-// Siempre la duración completa (máx. 30 s) y máximo 1 MB.
-// Búsqueda de la mejor calidad a 20 fps que quepa en 1 MB; solo si no cabe, baja los fps.
+// Duración completa (máx. 30 s), máximo 1 MB y rápido: una pasada con calidad según la duración.
+// Solo si pesa más de 1 MB se hacen hasta dos reintentos con menos calidad.
 export async function buildAnimated(buf, sec) {
-  let lo = 8, hi = 75, best = null;
-  // menos pruebas cuando el video es corto: sale más rápido (los largos siguen con búsqueda completa)
-  const iters = sec <= 5 ? 3 : sec <= 12 ? 4 : 6;
-  for (let i = 0; i < iters && lo <= hi; i++) {
-    const q = Math.floor((lo + hi) / 2);
-    const w = await webp(buf, sec, 20, q).catch(() => null);
-    if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) { best = w; lo = q + 1; }
-    else hi = q - 1;
-  }
-  if (best) return best;
-  for (const fps of [15, 12, 10]) {
-    const w = await webp(buf, sec, fps, 12).catch(() => null);
+  const base = sec <= 12 ? 55 : sec <= 20 ? 42 : 34;
+  const plan = [{ fps: 20, q: base }, { fps: 20, q: base - 12 }, { fps: 15, q: base - 18 }];
+  for (const t of plan) {
+    const w = await webp(buf, sec, t.fps, Math.max(8, t.q)).catch(() => null);
     if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
   }
+  // último recurso: que siempre salga, con la duración completa
+  const w = await webp(buf, sec, 12, 10).catch(() => null);
+  if (w && isAnimatedWebp(w)) return w;
   throw new Error('No se pudo generar la animación');
 }
 

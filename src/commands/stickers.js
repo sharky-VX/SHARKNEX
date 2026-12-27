@@ -83,7 +83,7 @@ export default [
         let sec = max;
         if (!webp) {
           // pesa más de 1 MB: se acorta la duración hasta que quepa
-          for (const t of [15, 10, 6, 3]) {
+          for (const t of []) { // no se acorta el sticker: siempre la duración completa
             if (t >= max) continue;
             const w = await buildAnimated(buf, t).catch(() => null);
             if (w && w.length <= 1000 * 1024) { webp = w; sec = t; break; }
