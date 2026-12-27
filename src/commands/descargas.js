@@ -109,7 +109,8 @@ async function tiktokSearch(q, n) {
 async function tiktokPhotos(u) {
   const html = await getText(u, { timeout: 15000 }).catch(() => '');
   const urls = [];
-  for (const m of html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g)) { const list = [...m[1].matchAll(/"(https:[^"]+)"/g)].map((x) => x[1]); const x = list.length ? (list.find((u) => /webp/i.test(u) && !/jpe?g/i.test(u)) || list[0]).replace(/\\u002F/g, '/') : null; if (x && !urls.includes(x)) urls.push(x); }
+  const isPhotos = /"imagePost"/.test(html);
+  for (const m of (isPhotos ? html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g) : [])) { const list = [...m[1].matchAll(/"(https:[^"]+)"/g)].map((x) => x[1]); const x = list.length ? (list.find((u) => /webp/i.test(u) && !/jpe?g/i.test(u)) || list[0]).replace(/\\u002F/g, '/') : null; if (x && !urls.includes(x)) urls.push(x); }
   return urls.slice(0, 5);
 }
 

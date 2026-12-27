@@ -10,8 +10,10 @@ export function pickImage(list) {
 // Imágenes de una publicación de TikTok (fotos o banners animados) y su audio
 export async function ttPhotos(u) {
   const html = await getText(u, { timeout: 15000 }).catch(() => '');
+  // Solo es publicación de fotos si TikTok la marca como tal; si es video, las imágenes son portadas
+  const isPhotos = /"imagePost"/.test(html);
   const images = [];
-  for (const m of html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g)) {
+  for (const m of (isPhotos ? html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g) : [])) {
     const list = [...m[1].matchAll(/"(https:[^"]+)"/g)].map((x) => x[1]);
     const x = list.length ? pickImage(list) : null;
     if (x && !images.includes(x)) images.push(x);
