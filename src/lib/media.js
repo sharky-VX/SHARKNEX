@@ -101,12 +101,13 @@ export async function toWebp(buffer, { animated, pack, author, seconds = 6 }) {
     if (!animated) {
       await ffmpeg(['-i', inp, '-vf', SQ, '-c:v', 'libwebp', '-lossless', '0', '-q:v', '65', '-an', outp]);
     } else {
-      const tries = [{ fps: 30, q: 50, s: 512 }, { fps: 20, q: 40, s: 512 }, { fps: 15, q: 30, s: 400 }, { fps: 10, q: 25, s: 320 }];
+      // máximo 1 MB por sticker, siempre con la duración completa (solo baja calidad/fps si hace falta)
+      const tries = [{ fps: 20, q: 40, s: 512 }, { fps: 20, q: 30, s: 512 }, { fps: 15, q: 26, s: 512 }, { fps: 15, q: 20, s: 400 }, { fps: 12, q: 16, s: 320 }];
       for (const t of tries) {
         const vf = SQ.replaceAll('512', String(t.s));
         await ffmpeg(['-t', String(seconds), '-i', inp, '-vf', `fps=${t.fps},${vf}`, '-c:v', 'libwebp', '-q:v', String(t.q),
           '-loop', '0', '-preset', 'default', '-an', '-fps_mode', 'passthrough', outp]);
-        if (fs.statSync(outp).size < 1000 * 1024) break;
+        if (fs.statSync(outp).size <= 1000 * 1024) break;
       }
     }
     return await withExif(fs.readFileSync(outp), pack, author);

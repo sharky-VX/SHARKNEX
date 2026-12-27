@@ -45,13 +45,13 @@ const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t
 // Siempre la duración completa (máx. 30 s). Se busca la calidad más alta que WhatsApp
 // permita guardar (~1 MB). Si ninguna cabe, se manda la de menor peso (nunca se acorta).
 export async function buildAnimated(buf, sec) {
-  const tries = [{ fps: 20, q: 40 }, { fps: 15, q: 32 }, { fps: 12, q: 26 }, { fps: 10, q: 20 }];
+  const tries = [{ fps: 20, q: 40 }, { fps: 20, q: 30 }, { fps: 15, q: 26 }, { fps: 15, q: 20 }, { fps: 12, q: 16 }];
   let best = null;
   for (const t of tries) {
     try {
       const w = await webp(buf, sec, t.fps, t.q);
       if (!w || w.length < 2500 || !isAnimatedWebp(w)) continue;
-      if (w.length <= 1024 * 1024) return w;
+      if (w.length <= MAX_WEBP) return w;
       if (!best || w.length < best.length) best = w;
     } catch { /* siguiente calidad */ }
   }
