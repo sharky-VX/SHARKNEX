@@ -75,7 +75,7 @@ async function menu(ctx) {
   const arg = norm(ctx.args[0] || '');
   const mentions = [ctx.sender];
   const img = bannerBuffer(rec);
-  const opts = { forward: true, quoted: undefined };
+  const opts = { forward: true, quoted: ctx.m };
 
   // menu: banner + TODOS los comandos (la lista va en un solo mensaje de texto)
   if (!arg) {
