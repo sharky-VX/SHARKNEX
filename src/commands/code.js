@@ -9,16 +9,16 @@ const mine = (uid) => Object.values(db.bots.data.list).filter((b) => b.type === 
 
 // Instrucciones en un mensaje y el código suelto en otro, con el botón "Copiar código" debajo
 async function sendCode(ctx, code, body) {
-  const instr = await ctx.send({ text: `✦ *VINCULAR NÚMERO* ✦\n\n${body}\n\n> ✎ El código vence y se borra en *2 minutos*.` }, { quoted: ctx.m });
+  const instr = await ctx.send({ text: `${body}\n\n> ✎ El código vence y se borra en *2 minutos*.` }, { quoted: ctx.m });
   let codeMsg;
   try {
     codeMsg = await ctx.sock.sendMessage(ctx.chat, {
-      text: `❀ *Código de vinculación*\n\n\`\`\`${code}\`\`\``,
+      text: code,
       footer: 'Toca el botón para copiar el código',
       interactiveButtons: [{ name: 'cta_copy', buttonParamsJson: JSON.stringify({ display_text: 'Copiar código', id: 'copy_sharknex', copy_code: code }) }],
     }, { quoted: ctx.m });
   } catch {
-    codeMsg = await ctx.send({ text: `❀ *Código de vinculación*\n\n\`\`\`${code}\`\`\`` }, { quoted: ctx.m });
+    codeMsg = await ctx.send({ text: code }, { quoted: ctx.m });
   }
   const keys = [instr?.key, codeMsg?.key].filter(Boolean);
   // se borran solos a los 2 minutos (el código ya no sirve)
