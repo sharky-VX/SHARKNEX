@@ -110,9 +110,16 @@ async function onMessage(rt, m, type) {
   let parsed = parseCommand(text, rec.prefixes?.length ? rec.prefixes : ['none']);
   let cmd = parsed && registry.byName.get(parsed.name);
   // Privado del creador con el bot principal: responde la IA elegida sin escribir el comando
-  if (!cmd && !isGroup && text && (rt.id === 'main' || rt.type === 'main') && db.meta.data.privAI && db.meta.data.privAI !== 'off' && (fromMe || senderIds.some((j) => rt.owners.has(num(j))))) {
-    parsed = { used: '', name: db.meta.data.privAI, argText: text.trim(), noPrefix: true, auto: true };
-    cmd = registry.byName.get(db.meta.data.privAI);
+  if (!cmd && !isGroup && text && (rt.id === 'main' || rt.type === 'main') && (fromMe || senderIds.some((j) => rt.owners.has(num(j))))) {
+    const pAI = db.meta.data.privAI || 'shark';
+    if (pAI !== 'off') {
+      // grupos (listar, contar, agregarme) si lo piden; si no, responde la IA elegida
+      const { groupCommand } = await import('./groupmgr.js');
+      const gr = await groupCommand(sock, text).catch(() => null);
+      if (gr) { await sock.sendMessage(chat, { text: gr }, { quoted: m }).catch(() => {}); return; }
+      parsed = { used: '', name: pAI, argText: text.trim(), noPrefix: true, auto: true };
+      cmd = registry.byName.get(pAI);
+    }
   }
   // SHARK automático (sharkauto on): responde a los mensajes del grupo, sin escribir su nombre
   if (!cmd && isGroup && !fromMe && text && db.chats.data.groups[chat]?.sharkAuto === true) {

@@ -22,12 +22,11 @@ async function tick() {
   d.last = day; db.meta.data.daily = d; db.meta.save();
   const text = await geminiAny({
     system: PERSONA[d.ai] || PERSONA.ellen,
-    text: 'Escribe un mensaje corto de buenos días para tu creador (Sharky). Cuéntale algo del día o pregúntale algo. Máximo 3 líneas.',
+    text: 'Escríbele a tu creador (Sharky) un mensaje de hoy, como lo harías normalmente. Responde de forma natural y libre.',
     maxTokens: 150, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'],
   }, [cfg.geminiKey2, cfg.geminiKey, cfg.sharkKey]).catch(() => null);
   if (!text) return;
-  const firma = d.ai === 'shark' ? '𓆩 𝗦𝗛𝗔𝗥𝗞 𓆪' : '𓆩 𝗘𝗟𝗟𝗘𝗡 𓆪';
-  await sock.sendMessage(`${cfg.ownerNumber}@s.whatsapp.net`, { text: `${firma}\n\n${text}` }).catch(() => {});
+  await sock.sendMessage(`${cfg.ownerNumber}@s.whatsapp.net`, { text: String(text) }).catch(() => {});
 }
 
 export function startDaily() {

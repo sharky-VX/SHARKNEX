@@ -31,7 +31,7 @@ function applyTheme() {
 const brandHtml = () => { const n = S.brand; const k = Math.ceil(n.length / 2); return `<span class="brandbox"><img class="logo" src="/logo.webp" alt="" width="46" height="46"><span class="brand">${esc(n.slice(0, k))}<em>${esc(n.slice(k))}</em></span></span>`; };
 
 const NAV = [['inicio', 'Inicio', 'home'], ['vincular', 'Vincular', 'link'], ['ellen', 'Ellen', 'spark'], ['subbots', 'Sub bots', 'bot'], ['bot', 'Tu bot', 'bot']];
-const MORE = [['shark', 'SHARK (IA)', 'spark'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
+const MORE = [['ia', 'IA del creador', 'spark'], ['shark', 'SHARK (IA)', 'spark'], ['perfil', 'Perfil', 'user'], ['config', 'Configuración', 'cog'], ['info', 'Info', 'info']];
 function nav(cur) {
   const a = (l, x) => l.map(([k, t, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}">${ico(i)}${t}</a>`).join('');
   $('side').innerHTML = `${brandHtml()}${a(NAV)}${a(MORE)}`;
@@ -74,6 +74,14 @@ V.ellen.after = () => {
   document.querySelectorAll('#sug .chip').forEach((c) => { c.onclick = () => send(c.dataset.s); });
 };
 
+V.ia = async () => {
+  const x = await api('/admin/ai');
+  const op = (v, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'shark' ? 'SHARK' : v === 'ellen' ? 'Ellen' : 'Apagado'}</option>`;
+  return `<div class="card hi"><h2 class="glow">IA del creador</h2><p class="mu sm">Elige quién te responde en privado al bot principal (a cualquier hora) y quién te escribe cada día.</p>
+  <label for="iap">Privado (bot principal)</label><select id="iap">${op('shark', x.privAI)}${op('ellen', x.privAI)}${op('off', x.privAI)}</select>
+  <label for="iad">Mensaje diario a tu número</label><select id="iad">${op('shark', x.daily.ai)}${op('ellen', x.daily.ai)}${op('off', x.daily.ai)}</select>
+  <button class="btn cut mt" data-act="saveia">Guardar</button></div>`;
+};
 const sharkHist = [];
 V.shark = async () => {
   const adm = S.me.user.role === 'admin';
@@ -222,6 +230,7 @@ const A = {
   reg: async () => { const r = await api('/admin/settings', 'PATCH', { registration: !S.me.registration }); S.me.registration = r.registration; route(); },
   deluser: async (el) => { if (!confirm('¿Eliminar este usuario y sus bots?')) return; await api(`/admin/users/${el.dataset.id}`, 'DELETE'); route(); },
 };
+A.saveia = async () => { await api('/admin/ai', 'PUT', { privAI: $('iap').value, daily: $('iad').value }); toast('Guardado'); };
 A.savesharkp = async () => { await api('/shark/prompt', 'PUT', { prompt: $('sp').value }); toast('Prompt de SHARK guardado'); };
 A.resetsharkp = async () => { if (!confirm('¿Restaurar el prompt original de SHARK?')) return; const { original } = await api('/shark/prompt'); await api('/shark/prompt', 'PUT', { prompt: original }); route(); };
 A.saveellen = async () => { await api('/ellen', 'PUT', { prompt: $('ep').value }); toast('Prompt guardado'); };

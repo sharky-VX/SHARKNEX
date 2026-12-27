@@ -181,6 +181,14 @@ route('POST', '/api/ai', async (c) => {
   const out = await gemini({ system: ellenPrompt({ userName: c.user.name, where: 'la web del panel', owner: c.user.role === 'admin' }), history: hist, text, maxTokens: 400 });
   return { reply: out };
 });
+route('GET', '/api/admin/ai', () => ({ privAI: db.meta.data.privAI || 'shark', daily: db.meta.data.daily || { ai: 'off' } }), true, true);
+route('PUT', '/api/admin/ai', (c) => {
+  const ok = ['ellen', 'shark', 'off'];
+  if (c.body.privAI !== undefined) { if (!ok.includes(c.body.privAI)) throw new Error('IA no válida'); db.meta.data.privAI = c.body.privAI; }
+  if (c.body.daily !== undefined) { if (!ok.includes(c.body.daily)) throw new Error('IA no válida'); db.meta.data.daily = { ai: c.body.daily, last: '' }; }
+  db.meta.save();
+  return { ok: true };
+}, true, true);
 route('GET', '/api/shark/prompt', () => ({ prompt: getSharkPrompt(), original: DEFAULT_SHARK }), true, true);
 route('PUT', '/api/shark/prompt', (c) => { if (String(c.body.prompt || '').trim().length < 20) throw new Error('El prompt es muy corto.'); setSharkPrompt(c.body.prompt); return { ok: true }; }, true, true);
 route('POST', '/api/shark', async (c) => {
