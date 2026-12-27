@@ -7,20 +7,20 @@ import { num } from '../lib/msg.js';
 
 const mine = (uid) => Object.values(db.bots.data.list).filter((b) => b.type === 'sub' && b.owner === uid);
 
-// Un solo mensaje decorado: código, pasos y el botón "Copiar código" debajo (como "Ver canal")
+// Instrucciones en un mensaje y el código suelto en otro, con el botón "Copiar código" debajo
 async function sendCode(ctx, code, body) {
-  const text = `✦ *VINCULAR NÚMERO* ✦\n\n❀ Código: *${code}*\n\n${body}\n\n> ✎ El código vence en *2 minutos*.`;
+  const instr = await ctx.send({ text: `✦ *VINCULAR NÚMERO* ✦\n\n${body}\n\n> ✎ El código vence en *2 minutos*.` }, { quoted: ctx.m });
+  let codeMsg;
   try {
-    const m = await ctx.sock.sendMessage(ctx.chat, {
-      text,
-      footer: '𓆩 ᴘᴏᴡᴇʀᴇᴅ ʙʏ 𓆪 𝑺𝑯𝑨𝑹𝑲𝒀 ♛',
+    codeMsg = await ctx.sock.sendMessage(ctx.chat, {
+      text: `❀ *Código de vinculación*\n\n\`\`\`${code}\`\`\``,
+      footer: 'Toca el botón para copiar el código',
       interactiveButtons: [{ name: 'cta_copy', buttonParamsJson: JSON.stringify({ display_text: 'Copiar código', id: 'copy_sharknex', copy_code: code }) }],
     }, { quoted: ctx.m });
-    return [m?.key].filter(Boolean);
   } catch {
-    const m = await ctx.send({ text }, { quoted: ctx.m });
-    return [m?.key].filter(Boolean);
+    codeMsg = await ctx.send({ text: `❀ *Código de vinculación*\n\n\`\`\`${code}\`\`\`` }, { quoted: ctx.m });
   }
+  return [instr?.key, codeMsg?.key].filter(Boolean);
 }
 
 export default [
