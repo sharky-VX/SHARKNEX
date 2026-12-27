@@ -40,23 +40,25 @@ export function probeSec(buf) {
 }
 
 const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${SIZE}:${SIZE}`, 'setsar=1', 'format=yuva420p'].join(',');
-const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '2', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
+const webp = (buf, sec, fps, q, size = SIZE) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps).replace(`scale=${SIZE}:${SIZE}`, `scale=${size}:${size}`).replace(`crop=${SIZE}:${SIZE}`, `crop=${size}:${size}`), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '2', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
 // Reglas: duración = la del video, o 30 s exactos si es más largo (nunca se acorta).
 // Calidad según el largo: más corto = más calidad y más rápido. Si pesa más de 1 MB,
 // un reintento con menos calidad. Cada codificación tiene límite de tiempo.
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo')), ms))]);
 export async function buildAnimated(buf, sec) {
+  // regla: máximo 1 MB SIEMPRE. Se empieza con la mejor calidad y se baja calidad y resolución
+  // hasta que quepa. Nunca se cambia la duración (30 s exactos o la del video).
   const q = sec <= 6 ? 60 : sec <= 12 ? 52 : sec <= 20 ? 44 : 36;
-  const plan = [{ fps: 20, q }, { fps: 15, q: q - 14 }, { fps: 12, q: 12 }];
+  const plan = [
+    { fps: 20, q, size: 512 }, { fps: 15, q: q - 14, size: 512 }, { fps: 15, q: 30, size: 480 },
+    { fps: 12, q: 22, size: 400 }, { fps: 12, q: 14, size: 360 }, { fps: 10, q: 10, size: 320 }, { fps: 10, q: 5, size: 256 },
+  ];
   for (const t of plan) {
-    const w = await withTimeout(webp(buf, sec, t.fps, t.q), 90000).catch(() => null);
+    const w = await withTimeout(webp(buf, sec, t.fps, Math.max(3, t.q), t.size), 90000).catch(() => null);
     if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
   }
-  // último recurso: sigue siendo la duración completa
-  const w = await withTimeout(webp(buf, sec, 12, 8), 90000).catch(() => null);
-  if (w && isAnimatedWebp(w)) return w;
-  throw new Error('No se pudo generar la animación');
+  throw new Error('No se pudo hacer un sticker de 1 MB o menos');
 }
 
 export async function buildOpus(buf, sec) {
