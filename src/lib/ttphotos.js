@@ -1,11 +1,20 @@
 import { getText } from './http.js';
 
+// Elige la versión animada (WebP con movimiento) si TikTok la ofrece; si no, la primera
+export function pickImage(list) {
+  const urls = list.map((u) => u.replace(/\\u002F/g, '/'));
+  return urls.find((u) => /\.webp|webp/i.test(u) && !/\.jpe?g/i.test(u)) || urls[0];
+}
+
+
 // Imágenes de una publicación de TikTok (fotos o banners animados) y su audio
 export async function ttPhotos(u) {
   const html = await getText(u, { timeout: 15000 }).catch(() => '');
   const images = [];
-  for (const m of html.matchAll(/"imageURL":\{"urlList":\["(https:[^"]+)"/g)) {
-    const x = m[1].replace(/\\u002F/g, '/'); if (!images.includes(x)) images.push(x);
+  for (const m of html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g)) {
+    const list = [...m[1].matchAll(/"(https:[^"]+)"/g)].map((x) => x[1]);
+    const x = list.length ? pickImage(list) : null;
+    if (x && !images.includes(x)) images.push(x);
   }
   const music = html.match(/"playUrl":"(https:[^"]+)"/)?.[1]?.replace(/\\u002F/g, '/') || null;
   return { images: images.slice(0, 10), music };
