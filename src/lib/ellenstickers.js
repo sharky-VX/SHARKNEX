@@ -30,8 +30,14 @@ async function pickCats(reply) {
 }
 
 // Un sticker que combina con la respuesta (Ellen mira los cuadros y lo confirma)
-export async function ellenSticker({ reply = '', pack = 'SHARKNEX', author = 'SHARKNEX' } = {}) {
-  const cats = await pickCats(reply);
+// Stickers tsundere (molesta, sonrojada, arrogante): solo estas categorías
+const TSUNDERE = ['blush', 'bonk', 'cringe', 'poke', 'smug'];
+export async function tsundereSticker(reply = '', pack = 'SHARKNEX', author = 'SHARKNEX') {
+  return ellenSticker({ reply, pack, author, cats: [...TSUNDERE].sort(() => Math.random() - 0.5) });
+}
+
+export async function ellenSticker({ reply = '', pack = 'SHARKNEX', author = 'SHARKNEX', cats: forced } = {}) {
+  const cats = forced || await pickCats(reply);
   for (const c of cats) {
     const url = (await fromWaifu(c)) || (await fromNekos(c));
     if (!url) continue;
