@@ -75,14 +75,14 @@ async function youtube(ctx, kind) {
   try {
     return await youtubeCore(ctx, kind);
   } catch (e) {
-    // Conserva los errores de uso y límites; los fallos de extracción pasan al respaldo.
-    if (e?.showUsage || /^Dura /.test(e?.message || '') || /archivo pesa demasiado/i.test(e?.message || '')) throw e;
-    // Si YouTube no entrega el audio, intenta encontrar una copia con permiso en fuentes abiertas.
-    const { openAudio } = await import('../lib/musicOpen.js');
+    if (e?.user) throw e;
+    // YouTube no respondió: respaldo solo en SoundCloud
     const q = ctx.text || ctx.quoted?.text || '';
-    const alt = await openAudio(q).catch(() => null);
-    if (!alt) throw new CmdError('No pude descargar esa canción ahora. Prueba con otro nombre.', 'DESCARGAS');
-    await ctx.send({ audio: alt.buf, mimetype: 'audio/mpeg', fileName: `${alt.title}.mp3`, caption: `✦ *${alt.title}*\n> ✎ Artista: *${alt.artist}*\n> ✎ Fuente: *${alt.source}*` }, { quoted: ctx.m });
+    const got = await ytdlp(`scsearch1:${q}`, 'audio').catch(() => null);
+    if (!got?.file) throw new CmdError('No pude descargar esa canción ahora. Prueba con otro nombre.', 'DESCARGAS');
+    try {
+      await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(got.meta?.title || q).slice(0, 80)}.m4a`, caption: `✦ *${(got.meta?.title || q).slice(0, 120)}*\n> ✎ Fuente: *SoundCloud*` }, { quoted: ctx.m });
+    } finally { rm(got.file); }
   }
 }
 

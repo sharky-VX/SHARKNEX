@@ -38,19 +38,6 @@ export async function openAudio(q) {
 
 export default [
   {
-    name: 'buscarmusica', aliases: ['bmusica'], cat: 'descargas', usage: '<canción>', desc: 'Busca en Internet Archive y Openverse y manda la canción completa',
-    run: async (ctx) => {
-      const q = (ctx.text || '').trim();
-      if (!q) throw usageErr('Escribe el nombre de la canción.');
-      const hit = (await archive(q)) || (await openverse(q));
-      if (!hit) throw new CmdError(`No encontré "${q}" en Internet Archive ni Openverse.`, 'BUSCAR');
-      const buf = await getBuf(hit.url, { timeout: 60000 }).catch(() => null);
-      if (!buf || buf.length < 2000) throw new CmdError('No pude descargar esa canción.', 'BUSCAR');
-      const cap = `✦ *${clip(hit.title, 60)}*\n> ✎ Artista: *${hit.artist}*\n> ✎ Fuente: *${hit.source}*`;
-      await ctx.send({ audio: buf, mimetype: 'audio/mpeg', fileName: `${clip(hit.title, 60)}.mp3`, caption: cap }, { quoted: ctx.m });
-    },
-  },
-  {
     name: 'letra', aliases: ['lyrics'], cat: 'descargas', usage: '<canción>', desc: 'Letra de la canción (LRCLIB)',
     run: async (ctx) => {
       const q = (ctx.text || '').trim();
