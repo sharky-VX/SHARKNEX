@@ -7,20 +7,20 @@ import { num } from '../lib/msg.js';
 
 const mine = (uid) => Object.values(db.bots.data.list).filter((b) => b.type === 'sub' && b.owner === uid);
 
-// Instrucciones en el mismo chat y, aparte, el código suelto con botón para copiar
+// Un solo mensaje decorado: código, pasos y el botón "Copiar código" debajo (como "Ver canal")
 async function sendCode(ctx, code, body) {
-  const instr = await ctx.send({ text: body }, { quoted: ctx.m });
-  let codeMsg;
+  const text = `✦ *VINCULAR NÚMERO* ✦\n\n❀ Código: *${code}*\n\n${body}\n\n> ✎ El código vence en *2 minutos*.`;
   try {
-    codeMsg = await ctx.sock.sendMessage(ctx.chat, {
-      text: code,
-      footer: 'Toca el botón para copiar el código',
+    const m = await ctx.sock.sendMessage(ctx.chat, {
+      text,
+      footer: '𓆩 ᴘᴏᴡᴇʀᴇᴅ ʙʏ 𓆪 𝑺𝑯𝑨𝑹𝑲𝒀 ♛',
       interactiveButtons: [{ name: 'cta_copy', buttonParamsJson: JSON.stringify({ display_text: 'Copiar código', id: 'copy_sharknex', copy_code: code }) }],
-    });
+    }, { quoted: ctx.m });
+    return [m?.key].filter(Boolean);
   } catch {
-    codeMsg = await ctx.send({ text: code });
+    const m = await ctx.send({ text }, { quoted: ctx.m });
+    return [m?.key].filter(Boolean);
   }
-  return [instr?.key, codeMsg?.key].filter(Boolean);
 }
 
 export default [
