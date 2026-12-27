@@ -137,6 +137,11 @@ async function sendSoundSticker(sock, jid, webp, opus, quoted, seconds) {
     if (ci) { delete ci.forwardedNewsletterMessageInfo; delete ci.isForwarded; delete ci.forwardingScore; }
   } catch {}
 
+  // el sticker cita el mensaje original (igual que .menu)
+  if (quoted?.key?.id) {
+    const sm = full.message.stickerMessage;
+    sm.contextInfo = { ...(sm.contextInfo || {}), stanzaId: quoted.key.id, participant: quoted.key.participant || quoted.key.remoteJid, remoteJid: jid, quotedMessage: quoted.message };
+  }
   await sock.relayMessage(jid, full.message, { messageId: full.key.id });
   return { ok: true, bytes: webp.length, animated: true };
 }
