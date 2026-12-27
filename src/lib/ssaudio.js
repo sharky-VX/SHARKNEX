@@ -40,7 +40,7 @@ export function probeSec(buf) {
 }
 
 const vf = (fps) => [`fps=${fps}`, `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${SIZE}:${SIZE}`, 'setsar=1', 'format=yuva420p'].join(',');
-const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '5', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
+const webp = (buf, sec, fps, q) => ff(buf, 'webp', (o) => ['-y', '-ss', '0', '-t', String(sec), '-an', '-vf', vf(fps), '-frames:v', String(Math.max(6, Math.ceil(sec * fps))), '-c:v', 'libwebp', '-lossless', '0', '-compression_level', '2', '-q:v', String(q), '-loop', '0', '-fps_mode', 'cfr', o]);
 
 // Reglas: duración = la del video, o 30 s exactos si es más largo (nunca se acorta).
 // Calidad según el largo: más corto = más calidad y más rápido. Si pesa más de 1 MB,
