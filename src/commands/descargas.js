@@ -149,7 +149,7 @@ async function sendPhotoPost(ctx, urls, caption, musicUrl) {
 async function tiktokVideo(ctx, u) {
   let d = null;
   try {
-    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=0`, { timeout: 12000 });
+    const j = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(u)}&hd=0`, { timeout: 8000 });
     if (j?.code === 0) d = j.data;
   } catch { /* respaldo */ }
   // todo en UN mensaje: el video con la ficha como pie

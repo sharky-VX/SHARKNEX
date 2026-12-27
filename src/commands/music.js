@@ -60,8 +60,11 @@ export default [
         if (meta.uploader) rows.push(['Autor', clip(meta.uploader, 50)]);
         if (meta.duration) rows.push(['Duración', meta.duration]);
         rows.push(['Enlace', link || raw]);
-        await ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false, forward: true });
-        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m });
+        // ficha y audio a la vez para que llegue más rápido
+        await Promise.all([
+          ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false, forward: true }),
+          ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m }),
+        ]);
       } finally { rm(file); }
     },
   },
