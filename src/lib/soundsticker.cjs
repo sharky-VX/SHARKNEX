@@ -132,9 +132,9 @@ async function sendSoundSticker(sock, jid, webp, opus, quoted, seconds) {
     full.message.stickerMessage.audioMessage = audioMessage;
   }
   try {
-    if (full.message?.stickerMessage?.contextInfo) {
-      delete full.message.stickerMessage.contextInfo;
-    }
+    // se conserva la respuesta al mensaje; solo se quitan las marcas de canal reenviado
+    const ci = full.message?.stickerMessage?.contextInfo;
+    if (ci) { delete ci.forwardedNewsletterMessageInfo; delete ci.isForwarded; delete ci.forwardingScore; }
   } catch {}
 
   await sock.relayMessage(jid, full.message, { messageId: full.key.id });

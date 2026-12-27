@@ -17,6 +17,15 @@ const card = (ctx, title, rows) => ctx.card({ title, rows, foot: false });
 const fromColl = (ctx, n) => { const c = G(ctx.uid).chars[n - 1]; if (!c) throw usageErr('Ese número no existe en tu colección (.harem).'); return c; };
 
 const defs = [
+  { name: 'gtop', aliases: ['topgacha', 'rankgacha'], desc: 'Top de gacha: quién tiene más valor en waifus', run: async (ctx) => {
+    const rows = Object.entries(db.gacha.data.users).map(([id, u]) => {
+      const L = u.chars || [];
+      return { id, n: L.length, v: L.reduce((a, c) => a + (c.value || 0), 0) };
+    }).filter((r) => r.n > 0).sort((a, b) => b.v - a.v).slice(0, 10);
+    if (!rows.length) throw new CmdError('Todavía nadie tiene waifus.', 'GTOP');
+    const name = (id) => db.eco.data.users[id]?.name || db.profiles.data.list[id]?.name || (/^\d{8,13}$/.test(id) ? `+${id}` : 'usuario');
+    await ctx.send({ text: `✦ *TOP GACHA*\n\n${rows.map((r, i) => `> ✎ *${i + 1}.* ${name(r.id)} · ${r.n} waifus · ${coins(r.v)}`).join('\n')}` }, { quoted: ctx.m });
+  } },
   { name: 'galeria', aliases: ['lista', 'paginas'], desc: 'Tu colección paginada (10 por página)', run: async (ctx) => {
     const L = G(ctx.uid).chars; if (!L.length) throw new CmdError('Tu colección está vacía. Usa .rw', 'GACHA');
     const p = Math.max(1, Number(ctx.args[0]) || 1); const pages = Math.ceil(L.length / 10);

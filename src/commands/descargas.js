@@ -235,7 +235,7 @@ export default [
   { name: 'reddit', cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Reddit', run: (c) => viaYtdlp(c, 'Reddit', /reddit\.com|redd\.it/i) },
   { name: 'vimeo', cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Vimeo', run: (c) => viaYtdlp(c, 'Vimeo', /vimeo\.com/i) },
   { name: 'play', aliases: ['musica', 'song', 'ytmp3', 'yta'], cat: 'descargas', usage: '<canción o enlace>', desc: 'Música de YouTube: título, duración y enlace', run: (c) => youtube(c, 'audio') },
-  { name: 'play2', aliases: ['video', 'ytmp4', 'ytv'], cat: 'descargas', usage: '<video o enlace>', desc: 'Video de YouTube con su información', run: (c) => youtube(c, 'video') },
+  { name: 'play2', aliases: ['video', 'ytmp4', 'ytv', 'mp4'], cat: 'descargas', usage: '<video o enlace>', desc: 'Video de YouTube con su información', run: (c) => youtube(c, 'video') },
   { name: 'tiktok', aliases: ['tt', 'ttdl'], cat: 'descargas', usage: '<enlace o búsqueda>', desc: 'Manda el video de TikTok (sin marca de agua)', run: tiktok },
   { name: 'tiktoksearch', aliases: ['ttsearch', 'buscartt'], cat: 'descargas', usage: '<búsqueda> [1-5]', desc: 'Busca y manda varios videos de TikTok', run: tiktoksearch },
   { name: 'instagram', aliases: ['ig', 'insta'], cat: 'descargas', usage: '<enlace>', desc: 'Descarga videos de Instagram', run: (c) => viaYtdlp(c, 'Instagram', /instagram\.com/i) },
