@@ -1,3 +1,4 @@
+import { db } from './db.js';
 // Stickers de Ellen: deben combinar con lo que ella acaba de decir
 import { getJson, getBuf } from './http.js';
 import { toWebp } from './media.js';
@@ -53,3 +54,22 @@ export async function ellenSticker({ reply = '', pack = 'SHARKNEX', author = 'SH
   }
   return null;
 }
+
+// Estilos de sticker de Ellen: tsundere, reacciones frías o durmiendo
+export const STK_SETS = { tsundere: ['blush', 'bonk', 'poke', 'smug'], frio: ['cringe', 'smug'], dormir: ['sleep', 'yawn'] };
+export const pickSet = () => {
+  const k = ['tsundere', 'frio', 'dormir'][Math.floor(Math.random() * 3)];
+  return [...STK_SETS[k], ...STK_SETS.tsundere].sort(() => Math.random() - 0.5);
+};
+// Estado por persona y chat: 'on' (manda), 'off' (no manda), 'now' (le pidieron uno)
+export const stickerState = (ctx, q = '') => {
+  const flags = (db.meta.data.noStk ||= {});
+  const k = `${ctx.chat}|${ctx.uid}`;
+  if (/no (me )?(mandes?|mandar|envíes?|envies?|pongas?) (más )?stickers?|deja de (mandar|enviar|poner) stickers?|sin stickers?/i.test(q)) {
+    flags[k] = true; db.meta.save(); return 'off';
+  }
+  if (/(mándame|mandame|manda|envía|envia|pásame|pasame|dame|quiero).{0,14}sticker/i.test(q)) {
+    delete flags[k]; db.meta.save(); return 'now';
+  }
+  return flags[k] ? 'off' : 'on';
+};

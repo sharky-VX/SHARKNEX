@@ -51,8 +51,9 @@ export default [
       const image = media ? { buffer: await media.download(), mime: media.mime || 'image/jpeg' } : undefined;
       const out = waFormat(await geminiAny({ system: system + '\n' + idc, text: q || 'Describe esta imagen.', image, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }, [cfg.sharkKey, cfg.geminiKey2, cfg.geminiKey]));
       await ctx.send({ text: out }, { quoted: ctx.m });
-      // de vez en cuando, un sticker tsundere que combine con lo que dijo
-      if (Math.random() < 0.3) {
+      // siempre un sticker tsundere (salvo que la persona pidió no mandar)
+      const { stickerState } = await import('../lib/ellenstickers.js');
+      if (stickerState(ctx, q) !== 'off') {
         const { tsundereSticker } = await import('../lib/ellenstickers.js');
         const w = await tsundereSticker(out, 'SHARKNEX', authorOf(ctx.pushName)).catch(() => null);
         if (w) await ctx.send({ sticker: w }, { quoted: ctx.m });
