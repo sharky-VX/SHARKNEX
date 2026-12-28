@@ -147,9 +147,11 @@ async function onMessage(rt, m, type) {
   if (parsed.noPrefix && cmd.prefixOnly?.includes(parsed.name)) return;
 
   const isOwner = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
+  // dueño real: solo el número oficial del creador (no cualquier cuenta vinculada)
+  const realOwner = senderIds.some((j) => num(j) === cfg.ownerNumber);
 
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
-  if (cmd.owner && !isOwner) return;
+  if (cmd.owner && !realOwner) return;
   // el menú no lleva reacciones de emoji
   const react = ['menu', 'ping'].includes(cmd.name) ? () => {} : reactor(sock, key);
   react('🕒');
