@@ -105,6 +105,10 @@ export default [
           db.chats.save();
         }
       }
+      if (/\b(soy|yo soy|soy el|soy tu)\s+(sharky|shark|el creador|tu creador|tu due[ñn]o|el due[ñn]o)\b/i.test(q) && ctx.uid !== cfg.ownerNumber) {
+        await ctx.send({ text: 'No te creo. Sharky usa solo su número oficial, así que tú no eres él.' }, { quoted: ctx.m });
+        return;
+      }
       const out = waFormat(await gemini({ system: system(ctx) + '\n' + (await identityCtx(ctx)), history: (image || images.length) ? [] : history(ctx), text: q, image, images, maxTokens: 400 }));
       if (!image && !images.length) remember(ctx, q, out);
       await plain(ctx, out);
