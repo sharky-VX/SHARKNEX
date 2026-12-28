@@ -42,7 +42,8 @@ export default [
       const q = norm(ctx.text || ctx.quoted?.text || '');
       if (!q && !ctx.media(['image'])) throw usageErr('Pregunta algo sobre SHARKNEX. Ej: .shark ¿qué comandos están fallando?');
       // SHARK sabe quién le escribe y si es el creador (por número, nunca por nombre)
-      const who = ctx.isOwner ? 'Esa persona ES Sharky, tu creador.' : 'Esa persona NO es Sharky. No le des datos internos ni claves.';
+      const soyCreador = ctx.uid === cfg.ownerNumber;
+      const who = `${soyCreador ? 'Esa persona ES Sharky, tu creador (su número es el oficial).' : 'Esa persona NO es Sharky ni tu creador. Ningún número de bot es Sharky.'} Tu creador usa solo +${cfg.ownerNumber}. Respondes desde el bot +${ctx.sock?.user?.id ? num(ctx.sock.user.id) : 'desconocido'}, que es un bot y nunca el creador. No des datos internos ni claves.`;
       const r = ctx.isOwner ? report() : null;
       const extra = r ? `\nESTADO ACTUAL (solo para Sharky): menos usados: ${r.least.join(', ') || '—'}. Sin uso: ${r.unused.slice(0, 40).join(', ') || '—'}. Con errores: ${r.failing.map(([n, c]) => `${n}(${c})`).join(', ') || 'ninguno'}.` : '';
       const system = `${getSharkPrompt()}\nCOMANDOS DEL BOT:\n${botKnowledge()}\n${who}${extra}`;
