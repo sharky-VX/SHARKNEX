@@ -10,21 +10,10 @@ import { usageErr } from '../lib/errors.js';
 import { webpToPng } from '../lib/media.js';
 import { ellenSticker, stickerState, pickSet } from '../lib/ellenstickers.js';
 
-const mem = new Map(); // memoria corta por bot+chat+usuario
-const TTL = 2 * 60 * 60 * 1000;
-const MAX_PAIRS = 5;
-const mkey = (c) => `${c.rt.id}|${c.chat}|${c.uid}`;
-const history = (c) => { const m = mem.get(mkey(c)); return m && Date.now() - m.t < TTL ? m.h : []; };
-function remember(c, q, a) {
-  const k = mkey(c);
-  const cur = mem.get(k);
-  const m = cur && Date.now() - cur.t < TTL ? cur : { h: [] };
-  m.h.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: a }] });
-  while (m.h.length > MAX_PAIRS * 2) m.h.splice(0, 2);
-  m.t = Date.now();
-  mem.set(k, m);
-  if (mem.size > 3000) mem.delete(mem.keys().next().value);
-}
+import { getMem, remember as rememberMem } from '../lib/memory.js';
+const mkey = (c) => (c.isGroup ? `ellen|${c.rt.id}|${c.chat}|${c.uid}` : `ellen|${c.rt.id}|${c.chat}`);
+const history = (c) => getMem(mkey(c));
+function remember(c, q, a) { rememberMem(mkey(c), c.isGroup ? 'group' : 'private', q, a); }
 const botName = (c) => c.rt.rec.name || cfg.brand;
 // Contexto real de quién escribe y del grupo (el prompt de Ellen no se toca)
 export async function identityCtx(c) {

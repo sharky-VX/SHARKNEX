@@ -177,8 +177,11 @@ route('POST', '/api/ai', async (c) => {
   if (!text) throw new Error('Escribe un mensaje.');
   const { gemini } = await import('../lib/gemini.js');
   const { ellenPrompt } = await import('../lib/ellen.js');
-  const hist = (Array.isArray(c.body.history) ? c.body.history : []).slice(-8).map((h) => ({ role: h.r === 'u' ? 'user' : 'model', parts: [{ text: String(h.t || '').slice(0, 800) }] }));
+  const { getMem, remember: rememberMem } = await import('../lib/memory.js');
+  const mk = `web|shark|${c.user.id}`;
+  const hist = getMem(mk);
   const out = await gemini({ system: ellenPrompt({ userName: c.user.name, where: 'la web del panel', owner: c.user.role === 'admin' }), history: hist, text, maxTokens: 400 });
+  rememberMem(mk, 'web', text, out);
   return { reply: out };
 });
 route('GET', '/api/admin/ai', () => ({ privAI: db.meta.data.privAI || 'shark', daily: db.meta.data.daily || { ai: 'off' } }), true, true);
@@ -195,7 +198,9 @@ route('POST', '/api/shark', async (c) => {
   const text = String(c.body.text || '').trim().slice(0, 1500);
   if (!text) throw new Error('Escribe un mensaje.');
   const { gemini } = await import('../lib/gemini.js');
-  const hist = (Array.isArray(c.body.history) ? c.body.history : []).slice(-8).map((h) => ({ role: h.r === 'u' ? 'user' : 'model', parts: [{ text: String(h.t || '').slice(0, 800) }] }));
+  const { getMem, remember: rememberMem } = await import('../lib/memory.js');
+  const mk = `web|shark|${c.user.id}`;
+  const hist = getMem(mk);
   const owner = c.user.role === 'admin';
   const who = owner ? 'Quien escribe es Sharky, tu creador (desde la web del panel).' : 'Quien escribe usa la web del panel y NO es Sharky. No des datos internos ni claves.';
   const out = await gemini({ system: `${getSharkPrompt()}\n${who}`, history: hist, text, key: cfg.sharkKey, maxTokens: 350, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] });
