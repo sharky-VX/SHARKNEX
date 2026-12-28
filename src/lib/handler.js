@@ -150,12 +150,19 @@ async function onMessage(rt, m, type) {
   // (decorar su bot y elegir su prefijo); nunca marca a nadie como owner del sistema.
   const isMainRt = rt.id === 'main' || rt.type === 'main';
   const subOwner = rt.rec?.owner ? num(rt.rec.owner) : null;
-  const isOwner = isMainRt
+  let isOwner = isMainRt
     ? (fromMe || senderIds.some((j) => rt.owners.has(num(j))))
     : (!!subOwner && senderIds.some((j) => num(j) === subOwner));
   // dueño del sistema: solo el número oficial del creador, y solo en el bot principal
   const realOwner = isMainRt && senderIds.some((j) => num(j) === cfg.ownerNumber);
 
+  // decorar el bot (nombre, prefijo, banner): solo el propio sub bot o el creador del sistema
+  const DECOR = ['setname', 'setprefix', 'setbanner'];
+  if (DECOR.includes(cmd.name)) {
+    const sistema = senderIds.some((j) => num(j) === cfg.ownerNumber);
+    if (!(fromMe || sistema)) return;
+    isOwner = true;
+  }
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
   if (cmd.owner && !realOwner) return;
   // el menú no lleva reacciones de emoji
