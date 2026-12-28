@@ -22,3 +22,6 @@ export function remember(key, kind, q, a) {
   addMem(key, kind, 'user', q);
   addMem(key, kind, 'model', a);
 }
+
+// Si quien escribe no es el creador, su mensaje se guarda marcado (para que la memoria no lo confunda)
+export const tagQ = (q, isCreator) => (isCreator ? q : `[mensaje de alguien que NO es el creador: su número no coincide con el oficial] ${q}`);
