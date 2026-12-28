@@ -25,3 +25,21 @@ export function remember(key, kind, q, a) {
 
 // Si quien escribe no es el creador, su mensaje se guarda marcado (para que la memoria no lo confunda)
 export const tagQ = (q, isCreator) => (isCreator ? q : `[mensaje de alguien que NO es el creador: su número no coincide con el oficial] ${q}`);
+
+// Borra la memoria de Ellen y SHARK en los sub bots (nunca la del bot principal).
+// Si se indica una persona, borra solo la de esa persona.
+export function clearSubMemory(userDigits = null) {
+  const s = store();
+  let n = 0;
+  for (const k of Object.keys(s)) {
+    const parts = k.split('|');
+    const ai = parts[0] === 'ellen' || parts[0] === 'shark';
+    if (!ai) continue;
+    const bot = parts[1];
+    if (bot === 'main') continue;
+    if (userDigits && !parts.includes(String(userDigits))) continue;
+    delete s[k]; n++;
+  }
+  db.meta.save();
+  return n;
+}

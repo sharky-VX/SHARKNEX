@@ -1,8 +1,18 @@
 import { db } from '../lib/db.js';
+import { clearSubMemory } from '../lib/memory.js';
+import { num } from '../lib/msg.js';
 
 const pick = (v) => (['ellen', 'shark', 'off'].includes(v) ? v : null);
 
 export default [
+  {
+    name: 'borrarmemoria', cat: 'ia', usage: '[@usuario]', desc: 'Borra la memoria de Ellen y SHARK en los sub bots (no en el principal). Con @usuario, solo la de esa persona', owner: true,
+    run: async (ctx) => {
+      const t = ctx.target();
+      const n = clearSubMemory(t ? num(t) : null);
+      await ctx.send({ text: `✦ Memoria borrada en los sub bots${t ? ` para @${num(t)}` : ''}.\n> ✎ Conversaciones borradas: *${n}*\n> ✎ El bot principal no se toca.` }, { quoted: ctx.m });
+    },
+  },
   {
     name: 'privado', cat: 'ia', usage: 'ellen | shark | off', desc: 'Elige quién te responde en privado sin escribir el comando (solo bot principal)', owner: true,
     run: async (ctx) => {
