@@ -10,7 +10,7 @@ import { usageErr } from '../lib/errors.js';
 import { webpToPng } from '../lib/media.js';
 import { ellenSticker, stickerState, pickSet } from '../lib/ellenstickers.js';
 
-import { getMem, remember as rememberMem, tagQ } from '../lib/memory.js';
+import { getMem, remember as rememberMem, tagQ, forgetMem } from '../lib/memory.js';
 const mkey = (c) => (c.isGroup ? `ellen|${c.rt.id}|${c.chat}|${c.uid}` : `ellen|${c.rt.id}|${c.chat}`);
 const history = (c) => getMem(mkey(c));
 function remember(c, q, a) { rememberMem(mkey(c), c.isGroup ? 'group' : 'private', tagQ(q, c.uid === cfg.ownerNumber), a); }
@@ -146,7 +146,7 @@ export default [
     name: 'resetia', aliases: ['reset', 'olvidar'], cat: 'ia', usage: '',
     desc: 'Borra la memoria de Ellen en este chat',
     run: async (ctx) => {
-      mem.delete(mkey(ctx));
+      forgetMem(mkey(ctx));
       await ctx.card({ title: 'Memoria', body: 'Listo. Ya olvidé de qué hablábamos.' });
     },
   },

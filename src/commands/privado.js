@@ -6,6 +6,17 @@ const pick = (v) => (['ellen', 'shark', 'off'].includes(v) ? v : null);
 
 export default [
   {
+    name: 'menusy', aliases: ['menuowner', 'menusy'], cat: 'ia', usage: '', desc: 'Menú privado del creador (solo tú)', owner: true,
+    run: async (ctx) => {
+      const { registry } = await import('./index.js');
+      const list = registry.commands.filter((c) => c.owner);
+      const byCat = {};
+      for (const c of list) (byCat[c.cat] ||= []).push(c);
+      const text = `✦ *MENÚ DEL CREADOR* ✦\n\n${Object.entries(byCat).map(([cat, cmds]) => `❀ *${cat.toUpperCase()}*\n${cmds.map((c) => `> ✎ *.${c.name}*${c.usage ? ` ${c.usage}` : ''}\n> ${c.desc || ''}`).join('\n')}`).join('\n\n')}`;
+      await ctx.send({ text }, { quoted: ctx.m });
+    },
+  },
+  {
     name: 'borrarmemoria', cat: 'ia', usage: '[@usuario]', desc: 'Borra la memoria de Ellen y SHARK en los sub bots (no en el principal). Con @usuario, solo la de esa persona', owner: true,
     run: async (ctx) => {
       const t = ctx.target();

@@ -43,3 +43,9 @@ export function clearSubMemory(userDigits = null) {
   db.meta.save();
   return n;
 }
+
+// Olvida una conversación concreta (la usa .resetia)
+export function forgetMem(key) {
+  const s = store();
+  if (s[key]) { delete s[key]; db.meta.save(); }
+}

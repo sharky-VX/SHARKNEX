@@ -44,7 +44,7 @@ function catBlock(cat, cmds) {
 function indexBlock(reg) {
   let s = `   ❀ 𓆩 ${bold('CATEGORÍAS')} 𓆪 ❀\n│`;
   for (const cat of reg.CATS) {
-    const cmds = reg.commands.filter((c) => c.cat === cat.id);
+    const cmds = reg.commands.filter((c) => c.cat === cat.id && !c.owner);
     s += `\n│ ✦ *menu ${cat.id}*  (${cmds.length})\n│    ˚ʚ ${cmds.map((c) => c.name).join(' · ')} ɞ˚\n│`;
   }
   return `${s}\n\n> ✎ ${bold('menu')}: *todos los comandos*\n> ✎ ${bold('menu cats')}: *solo categorías*\n> ✎ ${bold('menu <comando>')}: *ayuda de uno*`;
@@ -80,7 +80,7 @@ async function menu(ctx) {
   // menu: banner + TODOS los comandos (la lista va en un solo mensaje de texto)
   if (!arg) {
     // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
-    const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id))).join('\n\n');
+    const all = reg.CATS.map((cat) => catBlock(cat, reg.commands.filter((c) => c.cat === cat.id && !c.owner))).join('\n\n');
     const full = `${header(ctx)}\n\n${all}`;
     // un solo mensaje: foto del banner con todo el menú como pie; si WhatsApp lo rechaza por tamaño, vista previa grande con el mismo texto
     const thumb = await smallBanner(rec, img);
@@ -89,20 +89,20 @@ async function menu(ctx) {
     } catch {
       return ctx.send({
         text: full, mentions,
-        contextInfo: { externalAdReply: { title: cfg.channelName, body: `${rec.name || cfg.brand} · ${reg.commands.length} comandos`, thumbnail: thumb, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
+        contextInfo: { externalAdReply: { title: cfg.channelName, body: `${rec.name || cfg.brand} · ${reg.commands.filter((c) => !c.owner).length} comandos`, thumbnail: thumb, mediaType: 1, renderLargerThumbnail: true, showAdAttribution: false, sourceUrl: cfg.channelLink } },
       }, opts);
     }
   }
   // menu cats: UN solo mensaje, banner + encabezado + categorías (cabe en el pie de la foto)
   if (['cats', 'categorias', 'categorías'].includes(arg)) {
-    const lines = reg.CATS.map((c) => `> ✎ ${bold(c.label)}: *${reg.commands.filter((x) => x.cat === c.id).length}*`).join('\n');
+    const lines = reg.CATS.map((c) => `> ✎ ${bold(c.label)}: *${reg.commands.filter((x) => x.cat === c.id && !x.owner).length}*`).join('\n');
     const cap = `${header(ctx)}\n\n❀ *Categorías*\n${lines}\n\n> ✎ ${bold('menu <categoría>')}: *ver sus comandos*`;
     return ctx.send({ image: await smallBanner(rec, img), caption: cap, mentions }, opts);
   }
   const cat = reg.CATS.find((c) => norm(c.id) === arg || norm(c.label) === arg);
   if (cat) {
     // foto completa del banner con la lista de la categoría como pie; si WhatsApp la rechaza, vista previa grande
-    const list = reg.commands.filter((c) => c.cat === cat.id);
+    const list = reg.commands.filter((c) => c.cat === cat.id && !c.owner);
     const body = catBlock(cat, list);
     try {
       return await ctx.send({ image: img, caption: body, mentions }, opts);
