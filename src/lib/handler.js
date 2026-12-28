@@ -148,6 +148,8 @@ async function onMessage(rt, m, type) {
 
   const isOwner = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
 
+  // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
+  if (cmd.owner && !isOwner) return;
   // el menú no lleva reacciones de emoji
   const react = ['menu', 'ping'].includes(cmd.name) ? () => {} : reactor(sock, key);
   react('🕒');
