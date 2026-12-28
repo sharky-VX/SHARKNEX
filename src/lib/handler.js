@@ -146,9 +146,15 @@ async function onMessage(rt, m, type) {
   }
   if (parsed.noPrefix && cmd.prefixOnly?.includes(parsed.name)) return;
 
-  const isOwner = fromMe || senderIds.some((j) => rt.owners.has(num(j)));
-  // dueño real: solo el número oficial del creador (no cualquier cuenta vinculada)
-  const realOwner = senderIds.some((j) => num(j) === cfg.ownerNumber);
+  // Solo el bot principal tiene dueño del sistema. Un sub bot solo lo maneja quien lo creó
+  // (decorar su bot y elegir su prefijo); nunca marca a nadie como owner del sistema.
+  const isMainRt = rt.id === 'main' || rt.type === 'main';
+  const subOwner = rt.rec?.owner ? num(rt.rec.owner) : null;
+  const isOwner = isMainRt
+    ? (fromMe || senderIds.some((j) => rt.owners.has(num(j))))
+    : (!!subOwner && senderIds.some((j) => num(j) === subOwner));
+  // dueño del sistema: solo el número oficial del creador, y solo en el bot principal
+  const realOwner = isMainRt && senderIds.some((j) => num(j) === cfg.ownerNumber);
 
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
   if (cmd.owner && !realOwner) return;
