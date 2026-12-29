@@ -45,10 +45,19 @@ async function youtubeCore(ctx, kind) {
   // la tarjeta con título, duración y enlace sale YA, mientras descarga
   // Ficha con imagen, título y duración: se manda en cuanto está lista (sin esperar al audio)
   const infoP = (async () => {
+    const title = kind === 'audio' ? 'Play' : 'Video';
+    const rows = [
+      ['Título', String(v.title || '—')],
+      ['Duración', String(v.duration || '—')],
+      ['Canal', String(v.author || '—')],
+      ['Vistas', v.views ? nf(v.views) : '—'],
+      ['Enlace', String(v.url || '')],
+    ];
     try {
-      return await ctx.card({ title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v), forward: true, image: v.thumb ? { url: v.thumb } : undefined, foot: false });
+      const m = await ctx.card({ title, rows, forward: true, image: v.thumb ? { url: v.thumb } : undefined, foot: false });
+      if (m) return m;
     } catch (e) { console.error('play ficha:', e?.message || e); }
-    return ctx.send({ text: card({ title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v) }) }, { quoted: ctx.m }).catch(() => null);
+    return ctx.send({ text: card({ title, rows }) }, { quoted: ctx.m }).catch((e) => { console.error('play ficha txt:', e?.message || e); return null; });
   })();
   let file;
   if (kind === 'audio') {
