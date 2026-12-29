@@ -203,11 +203,15 @@ async function nsfwCmd(ctx, siteKey) {
   const raw = (ctx.text || ctx.quoted?.text || '').trim();
 
   if (!raw) {
-    throw usageErr(
-      `*${site.name}*\n` +
-      `> .${site.cmd} <busqueda>  → lista de 10, luego .nspick N\n` +
-      `> .${site.cmd} <enlace>    → descarga directa`,
-    );
+    await ctx.send({
+      text:
+        `𓆩✦𓆪 ${site.name.toUpperCase()}\n` +
+        `────────────────\n` +
+        `> ✎ .${site.cmd} <busqueda>\n` +
+        `> ✎ .${site.cmd} <enlace>\n` +
+        `> ✎ Luego *.nspick 1-10*`,
+    }, { quoted: ctx.m });
+    return;
   }
 
   if (isUrl(raw)) {
