@@ -43,25 +43,24 @@ async function youtubeCore(ctx, kind) {
   if (v.seconds > limit) throw new CmdError(`Dura ${v.duration}. El máximo es ${Math.round(limit / 60)} min.`, 'DESCARGAS');
 
   // la tarjeta con título, duración y enlace sale YA, mientras descarga
-  // Ficha con imagen, título y duración: la imagen se descarga aquí y se manda como archivo
-  // (así no depende de que WhatsApp pueda abrir el enlace de YouTube). Si no baja, va en texto.
+  // Ficha con imagen, título y duración. Nunca lanza error (si falla, no cambia al audio de SoundCloud).
   const infoP = (async () => {
     const title = kind === 'audio' ? 'Play' : 'Video';
     const rows = [
       ['Título', String(v.title || '—')],
       ['Duración', String(v.duration || '—')],
       ['Canal', String(v.author || '—')],
-      ['Vistas', v.views ? nf(v.views) : '—'],
+      ['Vistas', v.views ? String(nf(v.views)) : '—'],
       ['Enlace', String(v.url || '')],
     ];
-    const caption = card({ title, rows });
+    const caption = `✦ *${title}*\n\n` + rows.map(([k, val]) => `> ✎ ${k}: *${val}*`).join('\n');
     const tb = v.thumb ? await getBuf(v.thumb, { timeout: 8000 }).catch(() => null) : null;
     if (tb && tb.length > 500) {
       const m = await ctx.send({ image: tb, caption }, { quoted: ctx.m }).catch(() => null);
       if (m) return m;
     }
     return ctx.send({ text: caption }, { quoted: ctx.m }).catch(() => null);
-  })();
+  })().catch((e) => { console.error('play ficha:', e?.message || e); return null; });
   let file;
   if (kind === 'audio') {
     const got = await findAudio(v.title, v.url);
