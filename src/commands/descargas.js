@@ -13,8 +13,23 @@ import { isAnimatedWebp } from '../lib/ssaudio.js';
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/i;
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(s || '');
 
+// Datos del video con la API oficial (título, canal, duración, vistas, miniatura)
+const isoSec = (d = '') => { const m = d.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return (+m?.[1] || 0) * 3600 + (+m?.[2] || 0) * 60 + (+m?.[3] || 0); };
+async function ytDetails(id) {
+  const r = await getJson(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${id}&key=${cfg.youtubeKey}`, { timeout: 10000 }).catch(() => null);
+  const it = r?.items?.[0];
+  if (!it) return null;
+  const sec = isoSec(it.contentDetails?.duration);
+  return {
+    id, title: it.snippet.title, url: `https://youtu.be/${id}`, seconds: sec,
+    duration: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`,
+    thumb: it.snippet.thumbnails?.high?.url || it.snippet.thumbnails?.default?.url,
+    author: it.snippet.channelTitle, views: Number(it.statistics?.viewCount || 0), ago: '',
+  };
+}
 async function resolveVideo(q) {
   const m = q.match(YT);
+  if (m && cfg.youtubeKey) { const d = await ytDetails(m[1]); if (d) return d; }
   let v;
   if (m) v = await yts({ videoId: m[1] });
   else v = (await yts(q)).videos?.[0];
@@ -92,19 +107,7 @@ async function viaYtdlp(ctx, name, hosts) {
 }
 
 async function youtube(ctx, kind) {
-  if (kind !== 'audio') return youtubeCore(ctx, kind);
-  try {
-    return await youtubeCore(ctx, kind);
-  } catch (e) {
-    if (e?.user) throw e;
-    // YouTube no respondió: respaldo solo en SoundCloud
-    const q = ctx.text || ctx.quoted?.text || '';
-    const got = await ytdlp(`scsearch1:${q}`, 'audio').catch(() => null);
-    if (!got?.file) throw new CmdError('No pude descargar esa canción ahora. Prueba con otro nombre.', 'DESCARGAS');
-    try {
-      await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(got.meta?.title || q).slice(0, 80)}.m4a`, caption: `✦ *${(got.meta?.title || q).slice(0, 120)}*\n> ✎ Fuente: *SoundCloud*` }, { quoted: ctx.m });
-    } finally { rm(got.file); }
-  }
+  return youtubeCore(ctx, kind); // solo YouTube
 }
 
 // ───────── TikTok ─────────
