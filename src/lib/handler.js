@@ -55,6 +55,18 @@ async function onMessage(rt, m, type) {
   if (rt.sent.has(key.id) || rt.seen.has(key.id)) return;
   remember(rt.seen, key.id, 1000);
 
+  // Guardar media y view-once para .ver / descargas posteriores
+  {
+    const raw = m.message || {};
+    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension);
+    const inner = unwrap(raw);
+    const mt = ctype(inner);
+    if (hasVO || MEDIA[mt]) {
+      rt.store.set(key.id, m);
+      if (rt.store.size > 500) rt.store.delete(rt.store.keys().next().value);
+    }
+  }
+
   // mensajes viejos (historial / reconexión) no se ejecutan
   const age = Date.now() / 1000 - tsOf(m.messageTimestamp);
   if (Number.isFinite(age) && age > (type === 'notify' ? 300 : 60)) return;
@@ -196,7 +208,12 @@ async function onMessage(rt, m, type) {
           kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback), ptt: !!c.ptt,
           download: async () => {
             const { WA } = await import('./wa.js');
-            return WA.downloadMediaMessage({ key: s.key, message: s.msg }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+            // Preferir el mensaje completo del store (necesario para view-once / reintentos)
+            const stored = s.key?.id ? rt.store.get(s.key.id) : null;
+            const payload = stored
+              ? { key: stored.key || s.key, message: stored.message }
+              : { key: s.key, message: { [mt]: c } };
+            return WA.downloadMediaMessage(payload, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
           },
         };
       }

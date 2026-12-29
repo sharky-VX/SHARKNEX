@@ -118,49 +118,100 @@ export default [
     usage: '(responde a una imagen, video o nota de voz de una sola vez)',
     desc: 'Revela imagen, video o nota de voz enviados como una sola vez',
     run: async (ctx) => {
-      const media = ctx.media(['image', 'video', 'audio']);
-      if (!media) {
+      const { WA } = await import('../lib/wa.js');
+      const { unwrap, ctype, MEDIA } = await import('../lib/msg.js');
+
+      let media = ctx.media(['image', 'video', 'audio']);
+      let kind = media?.kind;
+      let mime = media?.mime;
+      let ptt = media?.ptt;
+      let buf = null;
+
+      const tryDownload = async (payload) => {
+        try {
+          const b = await WA.downloadMediaMessage(payload, 'buffer', {}, {
+            reuploadRequest: ctx.sock.updateMediaMessage,
+          });
+          return b?.length ? b : null;
+        } catch {
+          return null;
+        }
+      };
+
+      if (media) {
+        buf = await media.download().catch(() => null);
+      }
+
+      // Store del bot (mensajes con media / view-once guardados al recibirlos)
+      if (!buf && ctx.quoted?.id) {
+        const stored = ctx.rt.store.get(ctx.quoted.id);
+        if (stored?.message) {
+          const inner = unwrap(stored.message);
+          const mt = ctype(inner);
+          kind = MEDIA[mt] || kind;
+          const c = inner?.[mt];
+          if (c) {
+            mime = c.mimetype || mime;
+            ptt = !!c.ptt || ptt;
+            buf = await tryDownload({ key: stored.key, message: stored.message });
+            if (!buf) buf = await tryDownload({ key: stored.key, message: { [mt]: c } });
+          }
+        }
+      }
+
+      // quotedMessage crudo (incluye viewOnce si viene asi)
+      if (!buf && ctx.m?.message) {
+        const outer = unwrap(ctx.m.message);
+        const t = ctype(outer);
+        const ci = outer?.[t]?.contextInfo;
+        const rawQ = ci?.quotedMessage;
+        if (rawQ) {
+          const inner = unwrap(rawQ);
+          const mt = ctype(inner);
+          if (MEDIA[mt]) {
+            kind = MEDIA[mt];
+            const c = inner[mt];
+            mime = c?.mimetype || mime;
+            ptt = !!c?.ptt || ptt;
+            const qkey = {
+              remoteJid: ctx.chat,
+              id: ci.stanzaId,
+              participant: ci.participant,
+            };
+            buf = await tryDownload({ key: qkey, message: rawQ });
+            if (!buf) buf = await tryDownload({ key: qkey, message: { [mt]: c } });
+          }
+        }
+      }
+
+      if (!buf || !kind) {
         throw usageErr(
           'Responde a una imagen, video o nota de voz de *una sola vez*.\n' +
+          '> El bot debe haber recibido ese mensaje en el chat.\n' +
           '> Ejemplo: responde al mensaje y escribe .ver',
         );
       }
 
-      let buf;
-      try {
-        buf = await media.download();
-      } catch {
-        throw new CmdError(
-          'No pude descargar ese media.\n' +
-          '> Puede que ya se haya visto o haya caducado.',
-          'VER',
-        );
-      }
-      if (!buf?.length) {
-        throw new CmdError('El archivo vino vacio o ya no esta disponible.', 'VER');
-      }
-
-      if (media.kind === 'image') {
+      if (kind === 'image') {
         await ctx.send({
           image: buf,
           caption: '✦ *Revelado*\n> ✎ Imagen de una sola vez',
         }, { quoted: ctx.m });
         return;
       }
-
-      if (media.kind === 'video') {
+      if (kind === 'video') {
         await ctx.send({
           video: buf,
-          mimetype: media.mime || 'video/mp4',
+          mimetype: mime || 'video/mp4',
           caption: '✦ *Revelado*\n> ✎ Video de una sola vez',
         }, { quoted: ctx.m });
         return;
       }
 
-      const isPtt = media.ptt || /ogg|opus/i.test(media.mime || '');
+      const isPtt = ptt || /ogg|opus/i.test(mime || '');
       await ctx.send({
         audio: buf,
-        mimetype: media.mime || (isPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'),
+        mimetype: mime || (isPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'),
         ptt: isPtt,
       }, { quoted: ctx.m });
     },
