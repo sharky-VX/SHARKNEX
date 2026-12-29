@@ -40,7 +40,8 @@ async function gifMp4(url) {
   const inp = tmpFile('gif'); const out = tmpFile('mp4');
   fs.writeFileSync(inp, buf);
   try {
-    await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-t', '8', out], { timeout: 60000 });
+    // MP4 compatible y nítido (WhatsApp lo muestra como GIF en bucle)
+    await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-r', '15', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-an', '-t', '8', out], { timeout: 60000 });
     return fs.readFileSync(out);
   } finally { rm(inp, out); }
 }
@@ -49,7 +50,10 @@ export default R.map(([name, verb, face, cat, solo]) => ({
   name, cat: 'anime', usage: '[@usuario]', desc: `${verb} alguien (con GIF)`,
   run: async (ctx) => {
     const actor = ctx.sender;
-    const t = ctx.target() || ctx.quoted?.sender || null;
+    // solo etiqueta si la mención es real (elegida de los contactos) o si se responde a un mensaje
+    const mj = ctx.target?.();
+    const real = typeof mj === 'string' && /@(s\.whatsapp\.net|lid)$/.test(mj) ? mj : null;
+    const t = real || ctx.quoted?.sender || null;
     const target = t && t !== actor ? t : null;
     const who = (j) => `@${num(j)}`;
     const body = `${target ? `${who(actor)} ${verb} ${who(target)}` : `${who(actor)} ${solo}`}\n${face}`;
