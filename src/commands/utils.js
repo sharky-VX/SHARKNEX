@@ -119,28 +119,31 @@ export default [
     desc: 'Revela imagen, video o nota de voz enviados como una sola vez',
     run: async (ctx) => {
       const fs = (await import('node:fs')).default;
-      const { getViewOnce } = await import('../lib/viewonce.js');
-      const { WA } = await import('../lib/wa.js');
-      const { unwrap, ctype, MEDIA } = await import('../lib/msg.js');
+      const { getViewOnce, downloadAny } = await import('../lib/viewonce.js');
+      const { unwrap, ctype } = await import('../lib/msg.js');
+      const { CmdError } = await import('../lib/errors.js');
 
+      let buf = null;
       let kind = null;
       let mime = null;
       let ptt = false;
-      let buf = null;
 
-      const tryDownload = async (payload) => {
-        try {
-          const b = await WA.downloadMediaMessage(payload, 'buffer', {}, {
-            reuploadRequest: ctx.sock.updateMediaMessage,
-          });
-          return b?.length ? b : null;
-        } catch {
-          return null;
+      // id del mensaje citado
+      let qid = ctx.quoted?.id || null;
+      let rawQuoted = null;
+      let qParticipant = null;
+      if (ctx.m?.message) {
+        const outer = unwrap(ctx.m.message);
+        const t = ctype(outer);
+        const ci = outer?.[t]?.contextInfo;
+        if (ci) {
+          qid = qid || ci.stanzaId || null;
+          rawQuoted = ci.quotedMessage || null;
+          qParticipant = ci.participant || null;
         }
-      };
+      }
 
-      // 1) Cache: el bot descargo el view-once al recibirlo
-      const qid = ctx.quoted?.id;
+      // 1) CACHE
       if (qid) {
         const cached = getViewOnce(qid);
         if (cached?.file && fs.existsSync(cached.file)) {
@@ -151,60 +154,47 @@ export default [
         }
       }
 
-      // 2) media() del citado / actual
-      if (!buf) {
-        const media = ctx.media(['image', 'video', 'audio']);
-        if (media) {
-          kind = media.kind;
-          mime = media.mime;
-          ptt = media.ptt;
-          buf = await media.download().catch(() => null);
-        }
-      }
-
-      // 3) Store completo
+      // 2) STORE
       if (!buf && qid) {
         const stored = ctx.rt.store.get(qid);
         if (stored?.message) {
-          const inner = unwrap(stored.message);
-          const mt = ctype(inner);
-          kind = MEDIA[mt] || kind;
-          const c = inner?.[mt];
-          if (c) {
-            mime = c.mimetype || mime;
-            ptt = !!c.ptt || ptt;
-            buf = await tryDownload({ key: stored.key, message: stored.message });
-            if (!buf) buf = await tryDownload({ key: stored.key, message: { [mt]: c } });
+          const got = await downloadAny(ctx.rt, stored.key || { remoteJid: ctx.chat, id: qid, participant: qParticipant }, stored.message);
+          if (got?.buf?.length) {
+            buf = got.buf; kind = got.kind; mime = got.mime; ptt = got.ptt;
           }
         }
       }
 
-      // 4) quotedMessage crudo
-      if (!buf && ctx.m?.message) {
-        const outer = unwrap(ctx.m.message);
-        const t = ctype(outer);
-        const ci = outer?.[t]?.contextInfo;
-        const rawQ = ci?.quotedMessage;
-        if (rawQ) {
-          const inner = unwrap(rawQ);
-          const mt = ctype(inner);
-          if (MEDIA[mt]) {
-            kind = MEDIA[mt];
-            const c = inner[mt];
-            mime = c?.mimetype || mime;
-            ptt = !!c?.ptt || ptt;
-            const qkey = { remoteJid: ctx.chat, id: ci.stanzaId, participant: ci.participant };
-            buf = await tryDownload({ key: qkey, message: rawQ });
-            if (!buf) buf = await tryDownload({ key: qkey, message: { [mt]: c } });
-          }
+      // 3) quotedMessage crudo
+      if (!buf && rawQuoted) {
+        const qkey = { remoteJid: ctx.chat, id: qid, participant: qParticipant };
+        const got = await downloadAny(ctx.rt, qkey, rawQuoted);
+        if (got?.buf?.length) {
+          buf = got.buf; kind = got.kind; mime = got.mime; ptt = got.ptt;
+        }
+      }
+
+      // 4) helper media()
+      if (!buf) {
+        const media = ctx.media(['image', 'video', 'audio']);
+        if (media) {
+          try {
+            const b = await media.download();
+            if (b?.length) {
+              buf = b; kind = media.kind; mime = media.mime; ptt = media.ptt;
+            }
+          } catch { /* */ }
         }
       }
 
       if (!buf || !kind) {
-        throw usageErr(
-          'Responde a una imagen, video o nota de voz de *una sola vez*.\n' +
-          '> El bot debe haber recibido ese mensaje *despues* del ultimo update.\n' +
-          '> Ejemplo: que te manden una foto de una sola vez y responde .ver',
+        throw new CmdError(
+          'No pude revelar ese media.\n' +
+          `> Cita detectada: *${qid ? 'si' : 'no'}*\n` +
+          `> Id: *${qid ? String(qid).slice(0, 20) : '-'}*\n` +
+          '> Responde al mensaje de una sola vez sin abrirlo.\n' +
+          '> Espera 2 segundos despues de que llegue y prueba .ver',
+          'VER',
         );
       }
 
@@ -225,5 +215,4 @@ export default [
       }, { quoted: ctx.m });
     },
   },
-
 ];
