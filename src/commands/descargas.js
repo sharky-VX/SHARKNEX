@@ -27,10 +27,18 @@ async function resolveVideo(q) {
 
 const infoRows = (v) => [['Título', v.title], ['Duración', v.duration], ['Canal', v.author], ['Vistas', v.views != null ? nf(v.views) : '—'], ['Enlace', v.url]];
 
+// Búsqueda oficial con YouTube Data API (si hay YOUTUBE_API_KEY): convierte el nombre en un enlace de video
+async function ytApiUrl(q) {
+  if (!cfg.youtubeKey || /https?:\/\//.test(q)) return q;
+  const r = await getJson(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(q)}&key=${cfg.youtubeKey}`, { timeout: 8000 }).catch(() => null);
+  const id = r?.items?.[0]?.id?.videoId;
+  return id ? `https://www.youtube.com/watch?v=${id}` : q;
+}
+
 async function youtubeCore(ctx, kind) {
   const q = ctx.text || ctx.quoted?.text;
   if (!q) throw usageErr('Dime el nombre de la canción o pega un enlace de YouTube.');
-  const v = await resolveVideo(q);
+  const v = await resolveVideo(await ytApiUrl(q));
   const limit = kind === 'audio' ? cfg.maxAudioSeconds : cfg.maxVideoSeconds;
   if (v.seconds > limit) throw new CmdError(`Dura ${v.duration}. El máximo es ${Math.round(limit / 60)} min.`, 'DESCARGAS');
 

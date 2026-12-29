@@ -55,6 +55,7 @@ export const cfg = {
   ytdlp: e.YTDLP_PATH || 'yt-dlp',
   ytdlpCookies: e.YTDLP_COOKIES || '',
   ytdlpProxy: e.YTDLP_PROXY || '',
+  youtubeKey: e.YOUTUBE_API_KEY || '',
   maxAudioSeconds: 60 * 60,
   maxVideoSeconds: 20 * 60,
   maxFileMB: 90,
