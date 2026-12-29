@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { getJson, getBuf } from '../lib/http.js';
 import { ffmpeg, tmpFile, rm } from '../lib/media.js';
 import { num } from '../lib/msg.js';
+import { db } from '../lib/db.js';
 
 // [comando, verbo con persona, carita, categoría de nekos.best, texto si no hay a quién]
 const R = [
@@ -41,7 +42,7 @@ async function gifMp4(url) {
   fs.writeFileSync(inp, buf);
   try {
     // MP4 compatible y nítido (WhatsApp lo muestra como GIF en bucle)
-    await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-r', '15', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-an', '-t', '8', out], { timeout: 60000 });
+    await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-r', '15', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-an', '-t', '8', out], { timeout: 60000 });
     return fs.readFileSync(out);
   } finally { rm(inp, out); }
 }
@@ -56,11 +57,13 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const t = real || ctx.quoted?.sender || null;
     const target = t && t !== actor ? t : null;
     const who = (j) => `@${num(j)}`;
-    const body = `${target ? `${who(actor)} ${verb} ${who(target)}` : `${who(actor)} ${solo}`}\n${face}`;
-    const mentions = [actor, target].filter(Boolean);
+    const nombre = (j) => ctx.chat && j ? (db.chats.data.groups[ctx.chat]?.members?.[num(j)] || db.eco.data.users[num(j)]?.name || 'alguien') : 'alguien';
+    const yo = ctx.pushName || nombre(actor);
+    const body = target ? `${yo} ${verb} ${nombre(target)}` : `${yo} ${solo}`;
+    const mentions = [];
     const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
     const mp4 = gif ? await gifMp4(gif).catch(() => null) : null;
-    if (mp4) return ctx.send({ video: mp4, mimetype: 'video/mp4', caption: body, mentions }, { quoted: ctx.m });
+    if (mp4) return ctx.send({ video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: body, mentions }, { quoted: ctx.m });
     return ctx.send({ text: body, mentions }, { quoted: ctx.m });
   },
 }));
