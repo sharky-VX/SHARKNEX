@@ -60,7 +60,7 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const mentions = [actor, target].filter(Boolean);
     const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
     const mp4 = gif ? await gifMp4(gif).catch(() => null) : null;
-    if (mp4) return ctx.send({ video: mp4, gifPlayback: true, caption: body, mentions }, { quoted: ctx.m });
+    if (mp4) return ctx.send({ video: mp4, mimetype: 'video/mp4', caption: body, mentions }, { quoted: ctx.m });
     return ctx.send({ text: body, mentions }, { quoted: ctx.m });
   },
 }));
