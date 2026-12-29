@@ -43,22 +43,12 @@ async function youtubeCore(ctx, kind) {
   if (v.seconds > limit) throw new CmdError(`Dura ${v.duration}. El máximo es ${Math.round(limit / 60)} min.`, 'DESCARGAS');
 
   // la tarjeta con título, duración y enlace sale YA, mientras descarga
-  // Ficha con imagen, título y duración: se manda en cuanto está lista (sin esperar al audio)
-  const infoP = (async () => {
-    const title = kind === 'audio' ? 'Play' : 'Video';
-    const rows = [
-      ['Título', String(v.title || '—')],
-      ['Duración', String(v.duration || '—')],
-      ['Canal', String(v.author || '—')],
-      ['Vistas', v.views ? nf(v.views) : '—'],
-      ['Enlace', String(v.url || '')],
-    ];
-    try {
-      const m = await ctx.card({ title, rows, forward: true, image: v.thumb ? { url: v.thumb } : undefined, foot: false });
-      if (m) return m;
-    } catch (e) { console.error('play ficha:', e?.message || e); }
-    return ctx.send({ text: card({ title, rows }) }, { quoted: ctx.m }).catch((e) => { console.error('play ficha txt:', e?.message || e); return null; });
-  })();
+  // Ficha con imagen, título y duración (la misma que sí salió en la prueba)
+  const infoP = ctx.card({
+    title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v), forward: true,
+    image: v.thumb ? { url: v.thumb } : undefined,
+    body: `Preparando ${kind === 'audio' ? 'el audio' : 'el video'}...`, foot: false,
+  }).catch(() => null);
   let file;
   if (kind === 'audio') {
     const got = await findAudio(v.title, v.url);
