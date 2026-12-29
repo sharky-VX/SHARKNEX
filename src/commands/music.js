@@ -39,10 +39,9 @@ export default [
         // foto y datos de la canción + audio, todo a la vez para que llegue rápido
         const thumb = meta.thumbnail ? await getBuf(meta.thumbnail, { timeout: 8000 }).catch(() => null) : null;
         const cap = `✦ *${(meta.title || raw).slice(0, 120)}*\n> ✎ Artista: *${meta.uploader || '—'}*\n> ✎ Duración: *${meta.duration_string || '—'}*`;
-        await Promise.all([
-          thumb && thumb.length > 500 ? ctx.send({ image: thumb, caption: cap }, { quoted: ctx.m }) : ctx.send({ text: cap }, { quoted: ctx.m }),
-          ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m }),
-        ]);
+        // primero la foto con los datos; el audio va como respuesta, justo debajo
+        const cardMsg = thumb && thumb.length > 500 ? await ctx.send({ image: thumb, caption: cap }, { quoted: ctx.m }) : await ctx.send({ text: cap }, { quoted: ctx.m });
+        await ctx.send({ audio: { url: got.file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: cardMsg || ctx.m });
       } finally { rm(got.file); }
     },
   },
@@ -60,11 +59,9 @@ export default [
         if (meta.uploader) rows.push(['Autor', clip(meta.uploader, 50)]);
         if (meta.duration) rows.push(['Duración', meta.duration]);
         rows.push(['Enlace', link || raw]);
-        // ficha y audio a la vez para que llegue más rápido
-        await Promise.all([
-          ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false, forward: true }),
-          ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: ctx.m }),
-        ]);
+        // primero la ficha; el audio va como respuesta a la ficha, así queda justo debajo
+        const cardMsg = await ctx.card({ title: 'Snap música', rows, image: meta.thumb ? { url: meta.thumb } : undefined, foot: false, forward: true });
+        await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${(meta.title || raw).slice(0, 80)}.m4a` }, { quoted: cardMsg || ctx.m });
       } finally { rm(file); }
     },
   },
