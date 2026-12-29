@@ -1,50 +1,54 @@
-import { getJson } from '../lib/http.js';
-import { usageErr, CmdError } from '../lib/errors.js';
-import { clip } from '../lib/fmt.js';
+import { getJson, getBuf } from '../lib/http.js';
+import { num } from '../lib/msg.js';
 
-const J = 'https://api.jikan.moe/v4';
-const find = async (type, q) => {
-  const j = await getJson(`${J}/${type}?q=${encodeURIComponent(q)}&limit=1${type === 'characters' ? '' : '&sfw=true'}`).catch(() => null);
-  const d = j?.data?.[0];
-  if (!d) throw new CmdError('No encontré resultados.', 'ANIME');
-  return d;
-};
-const img = (d) => ({ url: d.images?.jpg?.large_image_url || d.images?.jpg?.image_url });
+// Reacciones de anime: GIF + mensaje con menciones
+const isPhone = (x) => /^\d{8,13}$/.test(String(x || ''));
+const mentionJid = (x) => `${x}@${isPhone(x) ? 's.whatsapp.net' : 'lid'}`;
+const tagOf = (x, name) => (isPhone(x) ? `@${x}` : `@${name || 'usuario'}`);
 
-async function media(ctx, type) {
-  if (!ctx.text) throw usageErr('Escribe el nombre.');
-  const d = await find(type, ctx.text);
-  const rows = [['Título', d.title], ['Tipo', d.type || '—'], [type === 'anime' ? 'Episodios' : 'Capítulos', d.episodes ?? d.chapters ?? '?'], ['Estado', d.status || '—'], ['Puntaje', d.score ?? '—'], ['Género', (d.genres || []).map((g) => g.name).slice(0, 4).join(', ') || '—'], ['Enlace', d.url]];
-  await ctx.card({ title: type === 'anime' ? 'Anime' : 'Manga', rows, body: d.synopsis ? clip(d.synopsis.replace(/\[Written.*\]/i, ''), 380) : undefined, image: img(d) });
+// [comando, alias, frase con objetivo, frase sin objetivo, emoticón, endpoint en nekos.best, endpoint en waifu.pics]
+const ACCIONES = [
+  ['hug', ['abrazar', 'abrazo'], 'abraza con fuerza a', 'se abraza solo', '(つ≧▽≦)つ', 'hug', 'hug'],
+  ['kiss', ['beso', 'besar'], 'le da un beso a', 'manda un beso al aire', '(*´▽`*)', 'kiss', 'kiss'],
+  ['pat', ['acariciar', 'cariño'], 'acaricia la cabeza de', 'se acaricia la cabeza', '(•‿•)', 'pat', 'pat'],
+  ['slap', ['bofetada', 'cachetada'], 'le da una bofetada a', 'se da una bofetada', '(╬ಠ益ಠ)', 'slap', 'slap'],
+  ['cry', ['llorar'], 'llora por', 'llora', '(T_T)', 'cry', 'cry'],
+  ['dance', ['bailar', 'baile'], 'baila con', 'baila solo', 'ヽ(⌐■_■)ノ♪', 'dance', 'dance'],
+  ['blush', ['sonrojo', 'sonrojarse'], 'se sonroja por', 'se sonroja', '(//▽//)', 'blush', 'blush'],
+  ['smile', ['sonreir', 'sonrisa'], 'le sonríe a', 'sonríe', '(^_^)', 'smile', 'smile'],
+  ['wave', ['saludar', 'saludo'], 'saluda a', 'saluda al aire', '(^o^)/', 'wave', 'wave'],
+  ['poke', ['picar', 'pica'], 'le pica a', 'se pica', '(・ω・)', 'poke', 'poke'],
+  ['bite', ['morder', 'muerde'], 'muerde a', 'se muerde', '(⊃｡•́‿•̀｡)⊃', 'bite', 'bite'],
+  ['cuddle', ['acurrucar', 'acurruca'], 'se acurruca con', 'se acurruca', '(っ˘ω˘ς)', 'cuddle', 'cuddle'],
+  ['happy', ['feliz'], 'está feliz con', 'está feliz', '(^▽^)', 'happy', 'happy'],
+  ['laugh', ['reir', 'risa'], 'se ríe de', 'se ríe', '(≧▽≦)', 'laugh', 'laugh'],
+  ['wink', ['guinar', 'guiño'], 'le guiña el ojo a', 'guiña el ojo', '(^_-)', 'wink', 'wink'],
+  ['smug', ['presumir'], 'se presume ante', 'se presume', '(¬‿¬)', 'smug', 'smug'],
+  ['handhold', ['tomarmano', 'mano'], 'toma de la mano a', 'se toma la mano', '(っ´▽｀)っ', 'handhold', 'handhold'],
+  ['highfive', ['chocar', 'choca'], 'choca los cinco con', 'choca los cinco', '(ﾉ°ο°)ﾉ', 'highfive', 'highfive'],
+];
+
+async function gifUrl(ep, alt) {
+  const a = await getJson(`https://nekos.best/api/v2/${ep}`, { timeout: 8000 }).catch(() => null);
+  if (a?.results?.[0]?.url) return a.results[0].url;
+  const b = await getJson(`https://api.waifu.pics/sfw/${alt}`, { timeout: 8000 }).catch(() => null);
+  return b?.url || null;
 }
 
-export default [
-  { name: 'anime', aliases: ['animeinfo'], cat: 'anime', usage: '<nombre>', desc: 'Ficha de un anime', run: (c) => media(c, 'anime') },
-  { name: 'manga', aliases: ['mangainfo'], cat: 'anime', usage: '<nombre>', desc: 'Ficha de un manga', run: (c) => media(c, 'manga') },
-  {
-    name: 'personaje', aliases: ['character', 'pj'], cat: 'anime', usage: '<nombre>', desc: 'Ficha de un personaje',
-    run: async (ctx) => {
-      if (!ctx.text) throw usageErr('Escribe el nombre.');
-      const d = await find('characters', ctx.text);
-      await ctx.card({ title: 'Personaje', rows: [['Nombre', d.name], ['Kanji', d.name_kanji || '—'], ['Favoritos', d.favorites ?? 0], ['Enlace', d.url]], body: d.about ? clip(d.about.replace(/\n+/g, ' '), 320) : undefined, image: img(d) });
-    },
+export default ACCIONES.map(([name, aliases, withTarget, alone, emo, ep, alt]) => ({
+  name, aliases, cat: 'anime', usage: '[@usuario]', desc: `${withTarget} (GIF de anime)`,
+  run: async (ctx) => {
+    const t = ctx.target();
+    const me = ctx.uid;
+    const meTag = tagOf(me, ctx.pushName);
+    const text = t
+      ? `${meTag} ${withTarget} ${tagOf(num(t), null)} ${emo}`
+      : `${meTag} ${alone} ${emo}`;
+    const mentions = [mentionJid(me), ...(t ? [mentionJid(num(t))] : [])];
+    const url = await gifUrl(ep, alt);
+    if (!url) return ctx.send({ text }, { quoted: ctx.m, mentions }).catch(() => {});
+    const buf = await getBuf(url, { timeout: 15000 }).catch(() => null);
+    if (!buf || buf.length < 500) return ctx.send({ text }, { quoted: ctx.m, mentions }).catch(() => {});
+    await ctx.send({ video: buf, gifPlayback: true, caption: text, mentions }, { quoted: ctx.m });
   },
-  {
-    name: 'waifu', aliases: ['neko', 'animepic'], cat: 'anime', usage: '[waifu|neko|shinobu|megumin|smile|hug|pat|wave]', desc: 'Imagen anime al azar (apta para todos)',
-    run: async (ctx) => {
-      const ok = ['waifu', 'neko', 'shinobu', 'megumin', 'smile', 'hug', 'pat', 'wave', 'happy', 'wink'];
-      const k = ok.includes((ctx.args[0] || '').toLowerCase()) ? ctx.args[0].toLowerCase() : ctx.name === 'neko' ? 'neko' : 'waifu';
-      const j = await getJson(`https://api.waifu.pics/sfw/${k}`).catch(() => null);
-      if (!j?.url) throw new CmdError('No llegó la imagen. Intenta otra vez.', 'ANIME');
-      await ctx.card({ title: 'Waifu', rows: [['Categoría', k]], image: { url: j.url } });
-    },
-  },
-  {
-    name: 'topanime', aliases: ['topanimes'], cat: 'anime', usage: '', desc: 'Los 10 animes mejor puntuados',
-    run: async (ctx) => {
-      const j = await getJson(`${J}/top/anime?limit=10&sfw=true`).catch(() => null);
-      if (!j?.data?.length) throw new CmdError('No pude traer el ranking ahora.', 'ANIME');
-      await ctx.card({ title: 'Top anime', body: j.data.map((d, i) => `│ ✦ *${i + 1}.* ${d.title} ── ${d.score}`).join('\n') });
-    },
-  },
-];
+}));

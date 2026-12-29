@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import { getJson, getBuf } from '../lib/http.js';
+import { ffmpeg, tmpFile, rm } from '../lib/media.js';
+import { num } from '../lib/msg.js';
+
+// [comando, verbo con persona, carita, categoría de nekos.best, texto si no hay a quién]
+const R = [
+  ['hug', 'abraza con fuerza a', '(つ≧▽≦)つ', 'hug', 'se abraza a sí mismo'],
+  ['kiss', 'le da un beso a', '(｡♥‿♥｡)', 'kiss', 'se manda un beso'],
+  ['pat', 'le acaricia la cabeza a', '(◕ᴗ◕✿)', 'pat', 'se acaricia la cabeza'],
+  ['slap', 'le da una cachetada a', '(╬ Ò﹏Ó)', 'slap', 'se da una cachetada'],
+  ['poke', 'le pica el costado a', '(｡•́︿•̀｡)', 'poke', 'se pica el costado'],
+  ['cuddle', 'se acurruca con', '(っ˘ω˘ς)', 'cuddle', 'se acurruca'],
+  ['bonk', 'le da un golpe a', '(╯°□°）╯', 'bonk', 'se golpea solo'],
+  ['bite', 'muerde a', '(>ᴗ<)', 'bite', 'se muerde'],
+  ['cry', 'llora por culpa de', '(T_T)', 'cry', 'llora'],
+  ['dance', 'baila con', '♪(´▽｀)', 'dance', 'baila'],
+  ['blush', 'se sonroja por', '(//▽//)', 'blush', 'se sonroja'],
+  ['smile', 'le sonríe a', '(｡◕‿◕｡)', 'smile', 'sonríe'],
+  ['wave', 'saluda a', '(ノ°ο°)ノ', 'wave', 'saluda'],
+  ['wink', 'le guiña el ojo a', '(^_~)', 'wink', 'guiña el ojo'],
+  ['kick', 'patea a', '(ﾉಠ益ಠ)ﾉ', 'kick', 'se patea'],
+  ['tickle', 'le hace cosquillas a', '(≧◡≦)', 'tickle', 'se hace cosquillas'],
+  ['yeet', 'lanza a', '(ノ°益°)ノ', 'yeet', 'se lanza'],
+  ['nom', 'se come a', '(っ˘ڡ˘ς)', 'nom', 'se come algo'],
+  ['smug', 'se presume ante', '(¬‿¬)', 'smug', 'se presume'],
+  ['happy', 'está feliz con', '(^▽^)', 'happy', 'está feliz'],
+  ['baka', 'le dice baka a', '(｡>﹏<｡)', 'baka', 'dice baka'],
+  ['highfive', 'choca los cinco con', '(ﾉ^_^)ﾉ', 'highfive', 'choca los cinco'],
+  ['pout', 'hace pucheros por', '(｡•́‸•̀｡)', 'pout', 'hace pucheros'],
+  ['shrug', 'se encoge de hombros ante', '¯\\_(ツ)_/¯', 'shrug', 'se encoge de hombros'],
+  ['sleep', 'se duerme con', '(-ω-)zzz', 'sleep', 'se duerme'],
+  ['laugh', 'se ríe de', '(≧▽≦)', 'laugh', 'se ríe'],
+  ['handhold', 'toma de la mano a', '(｡ᵔ◡ᵔ｡)', 'handhold', 'se toma de la mano'],
+];
+
+// GIF de nekos.best convertido a MP4 (WhatsApp lo reproduce en bucle como GIF)
+async function gifMp4(url) {
+  const buf = await getBuf(url, { timeout: 20000 });
+  const inp = tmpFile('gif'); const out = tmpFile('mp4');
+  fs.writeFileSync(inp, buf);
+  try {
+    await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-t', '8', out], { timeout: 60000 });
+    return fs.readFileSync(out);
+  } finally { rm(inp, out); }
+}
+
+export default R.map(([name, verb, face, cat, solo]) => ({
+  name, cat: 'anime', usage: '[@usuario]', desc: `${verb} alguien (con GIF)`,
+  run: async (ctx) => {
+    const actor = ctx.sender;
+    const t = ctx.target() || ctx.quoted?.sender || null;
+    const target = t && t !== actor ? t : null;
+    const who = (j) => `@${num(j)}`;
+    const body = `${target ? `${who(actor)} ${verb} ${who(target)}` : `${who(actor)} ${solo}`}\n${face}`;
+    const mentions = [actor, target].filter(Boolean);
+    const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
+    const mp4 = gif ? await gifMp4(gif).catch(() => null) : null;
+    if (mp4) return ctx.send({ video: mp4, gifPlayback: true, caption: body, mentions }, { quoted: ctx.m });
+    return ctx.send({ text: body, mentions }, { quoted: ctx.m });
+  },
+}));
