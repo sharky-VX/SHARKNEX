@@ -66,8 +66,8 @@ async function onMessage(rt, m, type) {
       rt.store.set(key.id, m);
       if (rt.store.size > 500) rt.store.delete(rt.store.keys().next().value);
     }
-    // Descargar y cachear YA el media de una sola vez (las URLs caducan enseguida)
-    if (hasVO) captureViewOnce(rt, m).catch(() => {});
+    // Descargar y cachear media YA (view-once y normal; URLs caducan rapido)
+    if (hasVO || MEDIA[mt]) captureViewOnce(rt, m).catch(() => {});
   }
 
   // mensajes viejos (historial / reconexión) no se ejecutan
