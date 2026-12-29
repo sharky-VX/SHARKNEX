@@ -37,8 +37,11 @@ export default [
     },
   },
   {
-    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce una canción y manda su ficha y la canción completa',
+    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce la canción: ficha con portada y la canción completa',
     run: async (ctx) => {
+      const { recognize } = await import('../lib/shazam.js');
+      const { findAudio } = await import('../lib/musicfind.js');
+      const { getBuf } = await import('../lib/http.js');
       const link = (ctx.text || '').match(/https?:\/\/\S+/)?.[0];
       const media = link ? null : ctx.media(['audio', 'video', 'document']);
       if (!link && !media) throw usageErr('Responde a un audio o video, o pega un enlace: .shazam <enlace>');
@@ -48,13 +51,30 @@ export default [
         const got = await ytdlp(link, 'audio');
         buf = fs.readFileSync(got.file); rmf(got.file);
       } else buf = await media.download();
-      const { recognize } = await import('../lib/shazam.js');
       const hit = await recognize(buf);
-      if (!hit) throw new CmdError('No reconocí la canción. Prueba con un audio más claro (5–15 s) sin mucho ruido.', 'SHAZAM');
-      const { fullTrack } = await import('../lib/ellenmedia.js');
-      const rows = [['Título', hit.title], ['Artista', hit.artist || '—'], ['Álbum', hit.album || '—'], ['Año', hit.year || '—'], ['Enlace', hit.link || '—']];
-      const card = hit.cover ? ctx.send({ image: { url: hit.cover }, caption: card2('Shazam', rows) }, { quoted: ctx.m }) : ctx.card({ title: 'Shazam', rows, foot: false });
-      await Promise.all([card, fullTrack(ctx, hit).catch(() => {})]);
+      if (!hit || !hit.title) throw new CmdError('No reconocí la canción. Prueba con un audio más claro (5–15 s) sin mucho ruido.', 'SHAZAM');
+      const query = [hit.title, hit.artist].filter(Boolean).join(' ');
+      // portada y canción completa al mismo tiempo (así llega más rápido)
+      const [coverBuf, track] = await Promise.all([
+        hit.cover ? getBuf(hit.cover, { timeout: 8000 }).catch(() => null) : Promise.resolve(null),
+        findAudio(query).catch(() => null),
+      ]);
+      const cover = coverBuf || (track?.meta?.thumbnail ? await getBuf(track.meta.thumbnail, { timeout: 8000 }).catch(() => null) : null);
+      const caption = [
+        '✦ *SHAZAM* ✦', '',
+        `✦ *Título:* ${hit.title}`,
+        hit.artist ? `✦ *Artista:* ${hit.artist}` : null,
+        hit.album ? `✦ *Álbum:* ${hit.album}` : null,
+        track?.meta?.duration_string ? `✦ *Duración:* ${track.meta.duration_string}` : null,
+        '', '❀',
+      ].filter((x) => x !== null).join('\n');
+      try {
+        // primero la ficha con la portada; el audio va como respuesta, justo debajo
+        const cardMsg = cover ? await ctx.send({ image: cover, caption }, { quoted: ctx.m }) : await ctx.send({ text: caption }, { quoted: ctx.m });
+        if (track?.file) await ctx.send({ audio: { url: track.file }, mimetype: 'audio/mp4', fileName: `${query.replace(/[^\w\s\-.]/g, '').slice(0, 80)}.m4a` }, { quoted: cardMsg || ctx.m });
+      } finally {
+        if (track?.file) fs.rmSync(track.file, { force: true });
+      }
     },
   },
 ];
