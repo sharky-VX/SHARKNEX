@@ -46,8 +46,8 @@ async function youtubeCore(ctx, kind) {
   const infoP = ctx.card({
     title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v), forward: true,
     image: v.thumb ? { url: v.thumb } : undefined,
-    body: `Preparando ${kind === 'audio' ? 'el audio' : 'el video'}...`, foot: false,
-  }).catch(() => {});
+    foot: false,
+  }).catch(() => null);
   let file;
   if (kind === 'audio') {
     const got = await findAudio(v.title, v.url);
@@ -57,8 +57,8 @@ async function youtubeCore(ctx, kind) {
   }
   try {
     if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) throw new CmdError('El archivo pesa demasiado para WhatsApp.', 'DESCARGAS');
-    await infoP;
-    if (kind === 'audio') await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${v.title}.m4a` });
+    const cardMsg = await infoP;
+    if (kind === 'audio') await ctx.send({ audio: { url: file }, mimetype: 'audio/mp4', fileName: `${v.title}.m4a` }, { quoted: cardMsg || ctx.m });
     else await ctx.send({ video: fs.readFileSync(file), mimetype: 'video/mp4', caption: `𓆩☪\uFE0E𓆪 ${v.title}` });
   } finally { rm(file); }
 }
