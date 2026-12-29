@@ -180,19 +180,21 @@ async function downloadUrl(ctx, name, url) {
 
 function formatResults(siteName, query, results) {
   const left = Math.max(1, Math.ceil(TTL / 60000));
-  let text = `✦ *${siteName.toUpperCase()}*\n`;
-  text += `> ✎ Busqueda: *${clip(query, 40)}*\n`;
-  text += `> ✎ Resultados: *${results.length}*\n`;
+  let text = `𓆩✦𓆪 ${siteName.toUpperCase()}\n`;
   text += `────────────────\n`;
+  text += `> ✎ Busqueda » *${clip(query, 40)}*\n`;
+  text += `> ✎ Resultados » *${results.length}*\n\n`;
   results.forEach((r, i) => {
     const n = String(i + 1).padStart(2, '0');
-    text += `*${n}.* ${clip(r.title, 58)}\n`;
-    text += `> ⏱ ${r.duration || '-'}${r.uploader ? ` · ${clip(r.uploader, 20)}` : ''}\n`;
+    const extra = r.uploader ? ` · ${clip(r.uploader, 18)}` : '';
+    text += `│ ❀ *${n}* · ${clip(r.title, 52)}\n`;
+    text += `│    ˚ʚ ${r.duration || '-'}${extra} ɞ˚\n`;
   });
-  text += `────────────────\n`;
-  text += `> ✎ Elige: *.nspick 1-${results.length}*\n`;
-  text += `> ✎ Puedes elegir *varios* hasta que caduque\n`;
-  text += `> ✎ Caduca en ~${left} min`;
+  text += `\n────────────────\n`;
+  text += `> ✎ Elige » *.nspick 1-${results.length}*\n`;
+  text += `> ✎ Varios hasta que caduque\n`;
+  text += `> ✎ Tiempo » *~${left} min*\n`;
+  text += `𓆩✦𓆪`;
   return text;
 }
 
@@ -246,7 +248,7 @@ async function nspick(ctx) {
   // NO borrar pending: se pueden pedir varios hasta que caduque
 
   await ctx.send({
-    text: `✦ Descargando *#${n}*\n> ✎ ${clip(item.title, 70)}`,
+    text: `𓆩✦𓆪 DESCARGANDO\n────────────────\n> ✎ *#${n}* · ${clip(item.title, 60)}\n> ✎ ${site.name}`,
   }, { quoted: ctx.m }).catch(() => {});
 
   await downloadUrl(ctx, site.name, item.url);
