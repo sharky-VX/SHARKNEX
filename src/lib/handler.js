@@ -11,6 +11,7 @@ import { CmdError } from './errors.js';
 import { send } from './send.js';
 import { unwrap, ctype, textOf, num, isGroupJid, isPn, MEDIA, parseCommand } from './msg.js';
 import { getMeta, findParticipant, isAdminP, once } from './groups.js';
+import { captureViewOnce } from './viewonce.js';
 
 const SKIP = new Set(['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'pollUpdateMessage',
   'keepInChatMessage', 'encReactionMessage', 'editedMessage', 'pinInChatMessage', 'messageContextInfo']);
@@ -65,6 +66,8 @@ async function onMessage(rt, m, type) {
       rt.store.set(key.id, m);
       if (rt.store.size > 500) rt.store.delete(rt.store.keys().next().value);
     }
+    // Descargar y cachear YA el media de una sola vez (las URLs caducan enseguida)
+    if (hasVO) captureViewOnce(rt, m).catch(() => {});
   }
 
   // mensajes viejos (historial / reconexión) no se ejecutan

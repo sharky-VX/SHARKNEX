@@ -118,13 +118,14 @@ export default [
     usage: '(responde a una imagen, video o nota de voz de una sola vez)',
     desc: 'Revela imagen, video o nota de voz enviados como una sola vez',
     run: async (ctx) => {
+      const fs = (await import('node:fs')).default;
+      const { getViewOnce } = await import('../lib/viewonce.js');
       const { WA } = await import('../lib/wa.js');
       const { unwrap, ctype, MEDIA } = await import('../lib/msg.js');
 
-      let media = ctx.media(['image', 'video', 'audio']);
-      let kind = media?.kind;
-      let mime = media?.mime;
-      let ptt = media?.ptt;
+      let kind = null;
+      let mime = null;
+      let ptt = false;
       let buf = null;
 
       const tryDownload = async (payload) => {
@@ -138,13 +139,32 @@ export default [
         }
       };
 
-      if (media) {
-        buf = await media.download().catch(() => null);
+      // 1) Cache: el bot descargo el view-once al recibirlo
+      const qid = ctx.quoted?.id;
+      if (qid) {
+        const cached = getViewOnce(qid);
+        if (cached?.file && fs.existsSync(cached.file)) {
+          buf = fs.readFileSync(cached.file);
+          kind = cached.kind;
+          mime = cached.mime;
+          ptt = cached.ptt;
+        }
       }
 
-      // Store del bot (mensajes con media / view-once guardados al recibirlos)
-      if (!buf && ctx.quoted?.id) {
-        const stored = ctx.rt.store.get(ctx.quoted.id);
+      // 2) media() del citado / actual
+      if (!buf) {
+        const media = ctx.media(['image', 'video', 'audio']);
+        if (media) {
+          kind = media.kind;
+          mime = media.mime;
+          ptt = media.ptt;
+          buf = await media.download().catch(() => null);
+        }
+      }
+
+      // 3) Store completo
+      if (!buf && qid) {
+        const stored = ctx.rt.store.get(qid);
         if (stored?.message) {
           const inner = unwrap(stored.message);
           const mt = ctype(inner);
@@ -159,7 +179,7 @@ export default [
         }
       }
 
-      // quotedMessage crudo (incluye viewOnce si viene asi)
+      // 4) quotedMessage crudo
       if (!buf && ctx.m?.message) {
         const outer = unwrap(ctx.m.message);
         const t = ctype(outer);
@@ -173,11 +193,7 @@ export default [
             const c = inner[mt];
             mime = c?.mimetype || mime;
             ptt = !!c?.ptt || ptt;
-            const qkey = {
-              remoteJid: ctx.chat,
-              id: ci.stanzaId,
-              participant: ci.participant,
-            };
+            const qkey = { remoteJid: ctx.chat, id: ci.stanzaId, participant: ci.participant };
             buf = await tryDownload({ key: qkey, message: rawQ });
             if (!buf) buf = await tryDownload({ key: qkey, message: { [mt]: c } });
           }
@@ -187,24 +203,17 @@ export default [
       if (!buf || !kind) {
         throw usageErr(
           'Responde a una imagen, video o nota de voz de *una sola vez*.\n' +
-          '> El bot debe haber recibido ese mensaje en el chat.\n' +
-          '> Ejemplo: responde al mensaje y escribe .ver',
+          '> El bot debe haber recibido ese mensaje *despues* del ultimo update.\n' +
+          '> Ejemplo: que te manden una foto de una sola vez y responde .ver',
         );
       }
 
       if (kind === 'image') {
-        await ctx.send({
-          image: buf,
-          caption: '✦ *Revelado*\n> ✎ Imagen de una sola vez',
-        }, { quoted: ctx.m });
+        await ctx.send({ image: buf, caption: '✦ *Revelado*\n> ✎ Imagen de una sola vez' }, { quoted: ctx.m });
         return;
       }
       if (kind === 'video') {
-        await ctx.send({
-          video: buf,
-          mimetype: mime || 'video/mp4',
-          caption: '✦ *Revelado*\n> ✎ Video de una sola vez',
-        }, { quoted: ctx.m });
+        await ctx.send({ video: buf, mimetype: mime || 'video/mp4', caption: '✦ *Revelado*\n> ✎ Video de una sola vez' }, { quoted: ctx.m });
         return;
       }
 
@@ -216,4 +225,5 @@ export default [
       }, { quoted: ctx.m });
     },
   },
+
 ];
