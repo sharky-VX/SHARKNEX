@@ -111,4 +111,58 @@ export default [
       } finally { rm(list, out, ...files); }
     },
   },
+  {
+    name: 'ver',
+    aliases: ['reveal', 'abrir', 'viewonce', 'vo'],
+    cat: 'utils',
+    usage: '(responde a una imagen, video o nota de voz de una sola vez)',
+    desc: 'Revela imagen, video o nota de voz enviados como una sola vez',
+    run: async (ctx) => {
+      const media = ctx.media(['image', 'video', 'audio']);
+      if (!media) {
+        throw usageErr(
+          'Responde a una imagen, video o nota de voz de *una sola vez*.\n' +
+          '> Ejemplo: responde al mensaje y escribe .ver',
+        );
+      }
+
+      let buf;
+      try {
+        buf = await media.download();
+      } catch {
+        throw new CmdError(
+          'No pude descargar ese media.\n' +
+          '> Puede que ya se haya visto o haya caducado.',
+          'VER',
+        );
+      }
+      if (!buf?.length) {
+        throw new CmdError('El archivo vino vacio o ya no esta disponible.', 'VER');
+      }
+
+      if (media.kind === 'image') {
+        await ctx.send({
+          image: buf,
+          caption: '✦ *Revelado*\n> ✎ Imagen de una sola vez',
+        }, { quoted: ctx.m });
+        return;
+      }
+
+      if (media.kind === 'video') {
+        await ctx.send({
+          video: buf,
+          mimetype: media.mime || 'video/mp4',
+          caption: '✦ *Revelado*\n> ✎ Video de una sola vez',
+        }, { quoted: ctx.m });
+        return;
+      }
+
+      const isPtt = media.ptt || /ogg|opus/i.test(media.mime || '');
+      await ctx.send({
+        audio: buf,
+        mimetype: media.mime || (isPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'),
+        ptt: isPtt,
+      }, { quoted: ctx.m });
+    },
+  },
 ];
