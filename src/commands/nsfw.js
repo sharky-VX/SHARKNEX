@@ -12,13 +12,32 @@ const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim());
 const pending = new Map();
 const TTL = 10 * 60 * 1000;
 
-function pendingKey(ctx) {
-  return `${ctx.chat}:${num(ctx.sender)}`;
+function pendingKeys(ctx) {
+  const chat = ctx.chat;
+  const ids = new Set([num(ctx.sender), ...(ctx.senderIds || []).map(num)].filter(Boolean));
+  const keys = [`${chat}`];
+  for (const id of ids) keys.push(`${chat}:${id}`);
+  return keys;
 }
 
 function cleanPending() {
   const now = Date.now();
   for (const [k, v] of pending) if (now - v.at > TTL) pending.delete(k);
+}
+
+function savePending(ctx, data) {
+  cleanPending();
+  const payload = { ...data, at: Date.now() };
+  for (const k of pendingKeys(ctx)) pending.set(k, payload);
+}
+
+function loadPending(ctx) {
+  cleanPending();
+  for (const k of pendingKeys(ctx)) {
+    const v = pending.get(k);
+    if (v?.results?.length) return v;
+  }
+  return null;
 }
 
 const UA = {
@@ -28,48 +47,26 @@ const UA = {
 };
 
 const SITE = {
-  ph: {
-    name: 'Pornhub',
-    hosts: /pornhub\.com|phncdn\.com/i,
-    cmd: 'ph',
-  },
-  xnxx: {
-    name: 'XNXX',
-    hosts: /xnxx\.com/i,
-    cmd: 'xnxx',
-  },
-  hentaila: {
-    name: 'HentaiLA',
-    hosts: /hentaila\.com|hentaila\./i,
-    cmd: 'hentaila',
-  },
+  ph: { name: 'Pornhub', hosts: /pornhub\.com|phncdn\.com/i, cmd: 'ph' },
+  xnxx: { name: 'XNXX', hosts: /xnxx\.com/i, cmd: 'xnxx' },
+  hentaila: { name: 'HentaiLA', hosts: /hentaila\.com|hentaila\./i, cmd: 'hentaila' },
 };
 
 function decode(s) {
   return String(s || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\"/g, '"')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\\u0026/g, '&').replace(/\\"/g, '"')
     .trim();
 }
 
-/** Scrape Pornhub search results from HTML */
 async function searchPornhub(q) {
   const url = `https://www.pornhub.com/video/search?search=${encodeURIComponent(q)}`;
   let html = '';
   try {
     html = await getText(url, { timeout: 18000, headers: { ...UA, referer: 'https://www.pornhub.com/' } });
   } catch (e) {
-    // fallback mirror-like path
     try {
-      html = await getText(`https://www.pornhub.com/video/search?search=${encodeURIComponent(q)}&page=1`, {
-        timeout: 18000,
-        headers: { ...UA, referer: 'https://www.pornhub.com/' },
-      });
+      html = await getText(`${url}&page=1`, { timeout: 18000, headers: { ...UA, referer: 'https://www.pornhub.com/' } });
     } catch (e2) {
       throw new CmdError(
         `No pude buscar en Pornhub (HTTP ${e.status || e2.status || 'error'}).\n` +
@@ -81,8 +78,6 @@ async function searchPornhub(q) {
 
   const results = [];
   const seen = new Set();
-
-  // viewkey links + titles from common PH markup
   const re = /href="(\/view_video\.php\?viewkey=[a-zA-Z0-9]+)"[^>]*?(?:title|data-title)="([^"]+)"/gi;
   let m;
   while ((m = re.exec(html)) && results.length < 10) {
@@ -91,8 +86,6 @@ async function searchPornhub(q) {
     seen.add(link);
     results.push({ title: decode(m[2]), url: link, duration: '-', uploader: '' });
   }
-
-  // alternate pattern: data-video-id / title nearby
   if (results.length < 5) {
     const re2 = /viewkey=([a-zA-Z0-9]+)[^>]{0,200}?title="([^"]{3,120})"/gi;
     while ((m = re2.exec(html)) && results.length < 10) {
@@ -102,8 +95,6 @@ async function searchPornhub(q) {
       results.push({ title: decode(m[2]), url: link, duration: '-', uploader: '' });
     }
   }
-
-  // duration if present near viewkey
   const durRe = /viewkey=([a-zA-Z0-9]+)[\s\S]{0,400}?class="duration"[^>]*>([^<]+)</gi;
   const durs = new Map();
   while ((m = durRe.exec(html))) durs.set(m[1], decode(m[2]).trim());
@@ -111,14 +102,10 @@ async function searchPornhub(q) {
     const key = r.url.match(/viewkey=([a-zA-Z0-9]+)/)?.[1];
     if (key && durs.has(key)) r.duration = durs.get(key);
   }
-
-  if (!results.length) {
-    throw new CmdError(`Sin resultados en Pornhub para *${clip(q, 40)}*.`, 'NSFW');
-  }
+  if (!results.length) throw new CmdError(`Sin resultados en Pornhub para *${clip(q, 40)}*.`, 'NSFW');
   return results;
 }
 
-/** Scrape XNXX search results from HTML */
 async function searchXnxx(q) {
   const url = `https://www.xnxx.com/search/${encodeURIComponent(q)}`;
   let html = '';
@@ -134,10 +121,8 @@ async function searchXnxx(q) {
 
   const results = [];
   const seen = new Set();
-
-  // /video-xxxxx/slug
-  const re = /href="(\/video-[a-z0-9]+\/[^"]+)"[^>]*?(?:title="([^"]+)")?/gi;
   let m;
+  const re = /href="(\/video-[a-z0-9]+\/[^"]+)"[^>]*?(?:title="([^"]+)")?/gi;
   while ((m = re.exec(html)) && results.length < 10) {
     const path = m[1].split('?')[0];
     if (!/\/video-[a-z0-9]+\//i.test(path)) continue;
@@ -147,8 +132,6 @@ async function searchXnxx(q) {
     const title = decode(m[2] || path.split('/').pop().replace(/-/g, ' '));
     results.push({ title, url: link, duration: '-', uploader: '' });
   }
-
-  // metadata block style
   if (results.length < 5) {
     const re2 = /data-video-id="[^"]*"[\s\S]{0,300}?href="(\/video-[a-z0-9]+\/[^"]+)"[\s\S]{0,200}?>([^<]{3,100})</gi;
     while ((m = re2.exec(html)) && results.length < 10) {
@@ -158,16 +141,12 @@ async function searchXnxx(q) {
       results.push({ title: decode(m[2]), url: link, duration: '-', uploader: '' });
     }
   }
-
-  // durations
   const durRe = /href="(\/video-[a-z0-9]+\/[^"]+)"[\s\S]{0,350}?class="duration"[^>]*>([^<]+)</gi;
   const durs = new Map();
   while ((m = durRe.exec(html))) durs.set(`https://www.xnxx.com${m[1].split('?')[0]}`, decode(m[2]).trim());
   for (const r of results) if (durs.has(r.url)) r.duration = durs.get(r.url);
 
-  if (!results.length) {
-    throw new CmdError(`Sin resultados en XNXX para *${clip(q, 40)}*.`, 'NSFW');
-  }
+  if (!results.length) throw new CmdError(`Sin resultados en XNXX para *${clip(q, 40)}*.`, 'NSFW');
   return results;
 }
 
@@ -177,8 +156,7 @@ async function searchSite(siteKey, query) {
   if (siteKey === 'ph') return searchPornhub(q);
   if (siteKey === 'xnxx') return searchXnxx(q);
   throw new CmdError(
-    `*HentaiLA* solo acepta enlace directo.\n` +
-    `> Ejemplo: .hentaila https://hentaila.com/...`,
+    `*HentaiLA* solo acepta enlace directo.\n> Ejemplo: .hentaila https://hentaila.com/...`,
     'NSFW',
   );
 }
@@ -200,6 +178,24 @@ async function downloadUrl(ctx, name, url) {
   }
 }
 
+function formatResults(siteName, query, results) {
+  const left = Math.max(1, Math.ceil(TTL / 60000));
+  let text = `✦ *${siteName.toUpperCase()}*\n`;
+  text += `> ✎ Busqueda: *${clip(query, 40)}*\n`;
+  text += `> ✎ Resultados: *${results.length}*\n`;
+  text += `────────────────\n`;
+  results.forEach((r, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    text += `*${n}.* ${clip(r.title, 58)}\n`;
+    text += `> ⏱ ${r.duration || '-'}${r.uploader ? ` · ${clip(r.uploader, 20)}` : ''}\n`;
+  });
+  text += `────────────────\n`;
+  text += `> ✎ Elige: *.nspick 1-${results.length}*\n`;
+  text += `> ✎ Puedes elegir *varios* hasta que caduque\n`;
+  text += `> ✎ Caduca en ~${left} min`;
+  return text;
+}
+
 async function nsfwCmd(ctx, siteKey) {
   const site = SITE[siteKey];
   const raw = (ctx.text || ctx.quoted?.text || '').trim();
@@ -219,36 +215,23 @@ async function nsfwCmd(ctx, siteKey) {
 
   if (siteKey === 'hentaila') {
     throw new CmdError(
-      `*HentaiLA* solo acepta enlace directo.\n` +
-      `> Ejemplo: .hentaila https://hentaila.com/...`,
+      `*HentaiLA* solo acepta enlace directo.\n> Ejemplo: .hentaila https://hentaila.com/...`,
       'NSFW',
     );
   }
 
   const results = await searchSite(siteKey, raw);
-  cleanPending();
-  pending.set(pendingKey(ctx), { results, site: siteKey, at: Date.now() });
-
-  let text = `✦ *${site.name}* · ${results.length} resultados\n`;
-  results.forEach((r, i) => {
-    text += `\n*${i + 1}.* ${clip(r.title, 55)}`;
-    text += `\n> ${r.duration}${r.uploader ? ` · ${clip(r.uploader, 22)}` : ''}`;
-  });
-  text += `\n\n> ✎ Elige con *.nspick 1-${results.length}*`;
-  text += `\n> ✎ Caduca en 10 min`;
-
-  await ctx.send({ text }, { quoted: ctx.m });
+  savePending(ctx, { results, site: siteKey, query: raw });
+  await ctx.send({ text: formatResults(site.name, raw, results) }, { quoted: ctx.m });
 }
 
 async function nspick(ctx) {
-  cleanPending();
-  const key = pendingKey(ctx);
-  const data = pending.get(key);
-
+  const data = loadPending(ctx);
   if (!data || !data.results?.length) {
     throw new CmdError(
       'No tienes busqueda pendiente.\n' +
-      '> Usa primero *.ph* o *.xnxx* con una busqueda.',
+      '> Usa primero *.ph* o *.xnxx* con una busqueda.\n' +
+      '> Luego *.nspick 1-10* (puedes elegir varios).',
       'NSFW',
     );
   }
@@ -260,7 +243,11 @@ async function nspick(ctx) {
 
   const item = data.results[n - 1];
   const site = SITE[data.site];
-  pending.delete(key);
+  // NO borrar pending: se pueden pedir varios hasta que caduque
+
+  await ctx.send({
+    text: `✦ Descargando *#${n}*\n> ✎ ${clip(item.title, 70)}`,
+  }, { quoted: ctx.m }).catch(() => {});
 
   await downloadUrl(ctx, site.name, item.url);
 }
@@ -273,10 +260,11 @@ async function menu2(ctx) {
     `│ ✦ *ph* <busqueda | enlace>\n│    ˚ʚ Pornhub: busca o descarga ɞ˚\n│\n` +
     `│ ✦ *xnxx* <busqueda | enlace>\n│    ˚ʚ XNXX: busca o descarga ɞ˚\n│\n` +
     `│ ✦ *hentaila* <enlace>\n│    ˚ʚ HentaiLA: solo por enlace ɞ˚\n│\n` +
-    `│ ✦ *nspick* <1-10>\n│    ˚ʚ Elige un resultado de la busqueda ɞ˚\n│\n` +
+    `│ ✦ *nspick* <1-10>\n│    ˚ʚ Elige uno o varios resultados ɞ˚\n│\n` +
+    `│ ✦ *nsfw* on | off\n│    ˚ʚ Activa o apaga NSFW en el grupo ɞ˚\n│\n` +
     `│ ✦ *menu2*\n│    ˚ʚ Este menu (oculto) ɞ˚\n\n` +
     `> ✎ Oculto del menu principal\n` +
-    `> ✎ Busca → lista de 10 → *.nspick N*`;
+    `> ✎ Busca → lista → *.nspick N* (varios hasta 10 min)`;
 
   try {
     await ctx.send({ image: img, caption: body }, { quoted: ctx.m, forward: true });
@@ -299,7 +287,7 @@ export default [
     aliases: ['nsp', 'picknsfw'],
     cat: 'nsfw',
     usage: '<1-10>',
-    desc: 'Elige un video de la ultima busqueda NSFW',
+    desc: 'Elige un video de la ultima busqueda NSFW (puedes varios)',
     run: nspick,
   },
   {

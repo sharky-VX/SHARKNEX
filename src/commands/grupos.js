@@ -110,6 +110,7 @@ export default [
   switchFor('onlyadmin', 'Solo admins', 'onlyAdmin', 'Solo los admins pueden usar los comandos del bot en el grupo'),
   switchFor('economia', 'Economía', 'economy', 'Activa o desactiva los comandos de economía en el grupo', true),
   switchFor('gacha', 'Gacha', 'gacha', 'Activa o desactiva los comandos de gacha en el grupo', true),
+  switchFor('nsfw', 'NSFW', 'nsfw', 'Activa o desactiva los comandos NSFW en el grupo', true),
   {
     name: 'miembros', aliases: ['members', 'cuantos'], cat: 'grupos', usage: '', desc: 'Cuántas personas hay en el grupo', group: true,
     run: async (ctx) => {

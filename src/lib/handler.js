@@ -256,9 +256,11 @@ async function onMessage(rt, m, type) {
       await send(rt, chat, { text: `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot desactivado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} está en pausa` }, { quoted: m }).catch(() => {});
       return;
     }
-    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false);
+    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false) || (cat === 'nsfw' && gc.nsfw === false);
     if (off(cmd.cat)) {
-      await send(rt, chat, { text: buildCard({ title: cmd.cat === 'gacha' ? 'Gacha' : 'Economía', body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmd.cat === 'gacha' ? 'gacha' : 'economia'} on` }) }, { quoted: m }).catch(() => {});
+      const label = cmd.cat === 'gacha' ? 'Gacha' : cmd.cat === 'nsfw' ? 'NSFW' : 'Economía';
+      const cmdOn = cmd.cat === 'gacha' ? 'gacha' : cmd.cat === 'nsfw' ? 'nsfw' : 'economia';
+      await send(rt, chat, { text: buildCard({ title: label, body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmdOn} on` }) }, { quoted: m }).catch(() => {});
       return;
     }
   }
