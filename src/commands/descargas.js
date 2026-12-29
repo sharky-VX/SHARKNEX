@@ -71,10 +71,10 @@ async function youtubeCore(ctx, kind) {
     const caption = `✦ *${title}*\n\n` + rows.map(([k, val]) => `> ✎ ${k}: *${val}*`).join('\n');
     const tb = v.thumb ? await getBuf(v.thumb, { timeout: 8000 }).catch(() => null) : null;
     if (tb && tb.length > 500) {
-      const m = await ctx.send({ image: tb, caption }, { quoted: ctx.m }).catch(() => null);
+      const m = await ctx.send({ image: tb, caption }, { quoted: ctx.m, forward: true }).catch(() => null);
       if (m) return m;
     }
-    return ctx.send({ text: caption }, { quoted: ctx.m }).catch(() => null);
+    return ctx.send({ text: caption }, { quoted: ctx.m, forward: true }).catch(() => null);
   })().catch((e) => { console.error('play ficha:', e?.message || e); return null; });
   let file;
   if (kind === 'audio') {
