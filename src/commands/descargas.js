@@ -43,11 +43,12 @@ async function youtubeCore(ctx, kind) {
   if (v.seconds > limit) throw new CmdError(`Dura ${v.duration}. El máximo es ${Math.round(limit / 60)} min.`, 'DESCARGAS');
 
   // la tarjeta con título, duración y enlace sale YA, mientras descarga
-  const infoP = ctx.card({
-    title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v), forward: true,
-    image: v.thumb ? { url: v.thumb } : undefined,
-    foot: false,
-  }).catch(() => null);
+  // Ficha con la imagen: se descarga la portada y se manda en cuanto está lista (sin esperar al audio)
+  const infoP = (async () => {
+    const tb = v.thumb ? await getBuf(v.thumb, { timeout: 6000 }).catch(() => null) : null;
+    const caption = card({ title: kind === 'audio' ? 'Play' : 'Video', rows: infoRows(v) });
+    return tb && tb.length > 500 ? await ctx.send({ image: tb, caption }, { quoted: ctx.m }) : await ctx.send({ text: caption }, { quoted: ctx.m });
+  })().catch(() => null);
   let file;
   if (kind === 'audio') {
     const got = await findAudio(v.title, v.url);
