@@ -150,18 +150,143 @@ async function searchXnxx(q) {
   return results;
 }
 
+function skGet(arr, v, depth = 0, seen = null) {
+  if (depth > 40) return null;
+  const bag = seen || new Set();
+  if (typeof v === 'number') {
+    if (v < 0 || v >= arr.length) return null;
+    if (bag.has(v)) return null;
+    bag.add(v);
+    return skGet(arr, arr[v], depth + 1, bag);
+  }
+  if (Array.isArray(v)) return v.map((x) => skGet(arr, x, depth + 1, new Set(bag)));
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, val] of Object.entries(v)) o[k] = skGet(arr, val, depth + 1, new Set(bag));
+    return o;
+  }
+  return v;
+}
+
+async function fetchHentailaData(path) {
+  let dataUrl;
+  if (path.includes('?')) {
+    const [base, qs] = path.split('?');
+    dataUrl = `https://hentaila.com${base}/__data.json?${qs}`;
+  } else {
+    dataUrl = `https://hentaila.com${path}/__data.json`;
+  }
+  const html = await getText(dataUrl, {
+    timeout: 18000,
+    headers: { ...UA, accept: 'application/json', referer: 'https://hentaila.com/' },
+  });
+  const j = JSON.parse(html);
+  const arr = j?.nodes?.[2]?.data;
+  if (!Array.isArray(arr) || !arr.length) throw new CmdError('No pude leer datos de HentaiLA.', 'NSFW');
+  return skGet(arr, arr[0]);
+}
+
+async function searchHentaila(q) {
+  let root;
+  try {
+    root = await fetchHentailaData(`/catalogo?search=${encodeURIComponent(q)}`);
+  } catch (e) {
+    throw new CmdError(
+      `No pude buscar en HentaiLA (HTTP ${e.status || 'error'}).\n` +
+      `> Prueba con un enlace: .hentaila https://hentaila.com/media/...`,
+      'NSFW',
+    );
+  }
+  const list = Array.isArray(root?.results) ? root.results : [];
+  const results = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const title = item.title || item.slug;
+    const slug = item.slug;
+    if (!slug) continue;
+    results.push({
+      title: String(title),
+      url: `https://hentaila.com/media/${slug}/1`,
+      duration: '-',
+      uploader: item.category?.name || '',
+    });
+    if (results.length >= 10) break;
+  }
+  if (!results.length) throw new CmdError(`Sin resultados en HentaiLA para *${clip(q, 40)}*.`, 'NSFW');
+  return results;
+}
+
+async function resolveHentailaEmbeds(pageUrl) {
+  const m = String(pageUrl).match(/hentaila\.com\/media\/([a-z0-9-]+)(?:\/(\d+))?/i);
+  if (!m) throw new CmdError('Enlace de HentaiLA invalido.\n> Ejemplo: https://hentaila.com/media/nombre/1', 'NSFW');
+  const slug = m[1];
+  const ep = m[2] || '1';
+  let root;
+  try {
+    root = await fetchHentailaData(`/media/${slug}/${ep}`);
+  } catch (e) {
+    throw new CmdError(`No pude abrir el episodio en HentaiLA (HTTP ${e.status || 'error'}).`, 'NSFW');
+  }
+  const title = root?.media?.title
+    ? `${root.media.title} · Ep ${ep}`
+    : `HentaiLA ${slug} Ep ${ep}`;
+  const embeds = root?.embeds?.SUB || root?.embeds || [];
+  const downloads = root?.downloads?.SUB || root?.downloads || [];
+  const urls = [];
+  const prefer = (u) => {
+    const s = String(u || '');
+    if (/mp4upload|voe\.sx|streamwish|filemoon|dood|mega\.nz|yourupload|vidhide|ghbrisk|ryderjet/i.test(s)) return 0;
+    if (/dotanborito|cdn\./i.test(s)) return 2;
+    return 1;
+  };
+  for (const e of [...(Array.isArray(embeds) ? embeds : []), ...(Array.isArray(downloads) ? downloads : [])]) {
+    const u = typeof e === 'string' ? e : e?.url;
+    if (u && /^https?:\/\//i.test(u) && !urls.includes(u)) urls.push(u);
+  }
+  urls.sort((a, b) => prefer(a) - prefer(b));
+  return { title, urls, pageUrl: `https://hentaila.com/media/${slug}/${ep}` };
+}
+
 async function searchSite(siteKey, query) {
   const q = String(query || '').trim();
   if (!q) throw usageErr('Escribe que quieres buscar.');
   if (siteKey === 'ph') return searchPornhub(q);
   if (siteKey === 'xnxx') return searchXnxx(q);
-  throw new CmdError(
-    `*HentaiLA* solo acepta enlace directo.\n> Ejemplo: .hentaila https://hentaila.com/...`,
-    'NSFW',
-  );
+  if (siteKey === 'hentaila') return searchHentaila(q);
+  throw new CmdError('Sitio no soportado.', 'NSFW');
 }
 
 async function downloadUrl(ctx, name, url) {
+  if (/hentaila\.com/i.test(url)) {
+    const { title, urls, pageUrl } = await resolveHentailaEmbeds(url);
+    if (!urls.length) throw new CmdError('No encontre servidores de video en esa pagina.', 'NSFW');
+    let lastErr = null;
+    for (const embed of urls.slice(0, 6)) {
+      try {
+        const { file, meta } = await ytdlp(embed, 'video');
+        try {
+          if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) {
+            throw new CmdError('El video pesa demasiado para WhatsApp.', 'NSFW');
+          }
+          const rows = [['Fuente', name]];
+          rows.push(['Titulo', clip(meta.title || title, 70)]);
+          if (meta.duration) rows.push(['Duracion', meta.duration]);
+          rows.push(['Enlace', pageUrl]);
+          await ctx.card({ title: name, rows, video: { url: file }, forward: true });
+          return;
+        } finally {
+          rm(file);
+        }
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw new CmdError(
+      `No pude descargar los embeds de HentaiLA.\n> ${clip(lastErr?.message || 'Sin servidores', 120)}`,
+      'NSFW',
+    );
+  }
+
   const { file, meta } = await ytdlp(url, 'video');
   try {
     if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) {
@@ -219,12 +344,6 @@ async function nsfwCmd(ctx, siteKey) {
     return downloadUrl(ctx, site.name, u);
   }
 
-  if (siteKey === 'hentaila') {
-    throw new CmdError(
-      `*HentaiLA* solo acepta enlace directo.\n> Ejemplo: .hentaila https://hentaila.com/...`,
-      'NSFW',
-    );
-  }
 
   const results = await searchSite(siteKey, raw);
   savePending(ctx, { results, site: siteKey, query: raw });
@@ -317,8 +436,8 @@ export default [
     name: 'hentaila',
     aliases: ['hentai', 'hla'],
     cat: 'nsfw',
-    usage: '<enlace>',
-    desc: 'Descarga video de HentaiLA (solo enlace)',
+    usage: '<busqueda | enlace>',
+    desc: 'Busca o descarga videos de HentaiLA',
     run: (ctx) => nsfwCmd(ctx, 'hentaila'),
   },
 ];
