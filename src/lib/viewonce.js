@@ -3,9 +3,9 @@ import path from 'node:path';
 import { TMP } from '../config.js';
 import { unwrap, ctype, MEDIA } from './msg.js';
 
-const cache = new Map(); // id -> { kind, mime, ptt, file, at }
+const cache = new Map(); // id -> { kind, mime, ptt, file, at, fromMe }
 const MAX = 200;
-const TTL = 2 * 60 * 60 * 1000; // 2 h
+const TTL = 2 * 60 * 60 * 1000;
 
 function clean() {
   const now = Date.now();
@@ -35,18 +35,15 @@ export function putViewOnce(id, data) {
   cache.set(String(id), { ...data, at: Date.now() });
 }
 
-/** Extrae nodo de media de cualquier wrapper (view-once, ephemeral, etc.) */
 export function extractMediaNode(message) {
   if (!message || typeof message !== 'object') return null;
 
-  // intentar unwrap normal
   const inner = unwrap(message) || message;
   let mt = ctype(inner);
   if (mt && MEDIA[mt]) {
     return { mediaType: mt, kind: MEDIA[mt], content: inner[mt], raw: message };
   }
 
-  // busqueda profunda por si hay capas raras
   const stack = [message];
   const seen = new Set();
   while (stack.length) {
@@ -54,7 +51,7 @@ export function extractMediaNode(message) {
     if (!cur || typeof cur !== 'object' || seen.has(cur)) continue;
     seen.add(cur);
     for (const k of Object.keys(cur)) {
-      if (MEDIA[k] && cur[k] && typeof cur[k] === 'object') {
+      if (MEDIA[k] && cur[k] && typeof cur[k] === 'object' && (cur[k].mediaKey || cur[k].url || cur[k].directPath)) {
         return { mediaType: k, kind: MEDIA[k], content: cur[k], raw: message };
       }
       if (k === 'message' && cur[k]) stack.push(cur[k]);
@@ -71,7 +68,23 @@ async function streamToBuffer(stream) {
   return Buffer.concat(chunks);
 }
 
-/** Descarga media con varios metodos de Baileys */
+function keyVariants(key) {
+  if (!key) return [];
+  const base = {
+    remoteJid: key.remoteJid,
+    id: key.id,
+    participant: key.participant,
+  };
+  // Probar fromMe true y false (chat contigo mismo / otro dispositivo)
+  return [
+    { ...base, fromMe: !!key.fromMe },
+    { ...base, fromMe: !key.fromMe },
+    { ...base, fromMe: true },
+    { ...base, fromMe: false },
+  ].filter((k, i, arr) => i === arr.findIndex((x) => x.fromMe === k.fromMe && x.id === k.id));
+}
+
+/** Descarga media con varios metodos y variantes de key */
 export async function downloadAny(rt, key, message) {
   const { WA } = await import('./wa.js');
   const extracted = extractMediaNode(message);
@@ -81,53 +94,60 @@ export async function downloadAny(rt, key, message) {
   const mime = content?.mimetype || null;
   const ptt = !!content?.ptt;
 
-  const attempts = [
-    // mensaje completo tal cual llego
-    { key, message },
-    // solo el nodo de media
-    { key, message: { [mediaType]: content } },
-    // envuelto otra vez como view-once (algunos servers lo piden asi)
-    { key, message: { viewOnceMessage: { message: { [mediaType]: content } } } },
-    { key, message: { viewOnceMessageV2: { message: { [mediaType]: content } } } },
+  const keys = keyVariants(key);
+  const messages = [
+    message,
+    { [mediaType]: content },
+    { viewOnceMessage: { message: { [mediaType]: content } } },
+    { viewOnceMessageV2: { message: { [mediaType]: content } } },
+    { viewOnceMessageV2Extension: { message: { [mediaType]: content } } },
+    { ephemeralMessage: { message: { [mediaType]: content } } },
+    { ephemeralMessage: { message: { viewOnceMessageV2: { message: { [mediaType]: content } } } } },
   ];
 
-  for (const payload of attempts) {
-    try {
-      const b = await WA.downloadMediaMessage(
-        payload,
-        'buffer',
-        {},
-        { reuploadRequest: rt?.sock?.updateMediaMessage },
-      );
-      if (b?.length) return { buf: Buffer.from(b), kind, mime, ptt };
-    } catch { /* next */ }
+  for (const k of keys) {
+    for (const msg of messages) {
+      try {
+        const b = await WA.downloadMediaMessage(
+          { key: k, message: msg },
+          'buffer',
+          {},
+          { reuploadRequest: rt?.sock?.updateMediaMessage },
+        );
+        if (b?.length) return { buf: Buffer.from(b), kind, mime, ptt, fromMe: k.fromMe };
+      } catch { /* next */ }
+    }
   }
 
-  // downloadContentFromMessage (stream)
+  // stream directo (no depende tanto del key)
   try {
     const stream = await WA.downloadContentFromMessage(content, kind);
     const b = await streamToBuffer(stream);
-    if (b?.length) return { buf: b, kind, mime, ptt };
+    if (b?.length) return { buf: b, kind, mime, ptt, fromMe: !!key?.fromMe };
   } catch { /* */ }
 
   // reupload + retry
   try {
     if (rt?.sock?.updateMediaMessage) {
-      await rt.sock.updateMediaMessage({ key, message: { [mediaType]: content } }).catch(() => {});
-      const b = await WA.downloadMediaMessage(
-        { key, message: { [mediaType]: content } },
-        'buffer',
-        {},
-        { reuploadRequest: rt.sock.updateMediaMessage },
-      );
-      if (b?.length) return { buf: Buffer.from(b), kind, mime, ptt };
+      for (const k of keys) {
+        try {
+          await rt.sock.updateMediaMessage({ key: k, message: { [mediaType]: content } });
+          const b = await WA.downloadMediaMessage(
+            { key: k, message: { [mediaType]: content } },
+            'buffer',
+            {},
+            { reuploadRequest: rt.sock.updateMediaMessage },
+          );
+          if (b?.length) return { buf: Buffer.from(b), kind, mime, ptt, fromMe: k.fromMe };
+        } catch { /* next */ }
+      }
     }
   } catch { /* */ }
 
   return null;
 }
 
-/** Al recibir un mensaje: descargar y cachear media (view-once y normal) */
+/** Captura al llegar: guarda store + descarga a disco */
 export async function captureViewOnce(rt, m) {
   try {
     if (!m?.key?.id || !m?.message) return;
@@ -137,33 +157,42 @@ export async function captureViewOnce(rt, m) {
     const extracted = extractMediaNode(m.message);
     if (!extracted) return;
 
-    // guardar mensaje crudo en store siempre
+    // store con key completa (fromMe incluido)
     try {
-      rt.store.set(id, m);
-      if (rt.store.size > 600) rt.store.delete(rt.store.keys().next().value);
+      rt.store.set(id, { key: m.key, message: m.message, messageTimestamp: m.messageTimestamp });
+      if (rt.store.size > 800) rt.store.delete(rt.store.keys().next().value);
     } catch { /* */ }
 
     const got = await downloadAny(rt, m.key, m.message);
-    if (!got?.buf?.length) return;
-
-    fs.mkdirSync(TMP, { recursive: true });
-    const ext =
-      got.kind === 'image' ? 'jpg'
-        : got.kind === 'video' ? 'mp4'
-          : got.kind === 'sticker' ? 'webp'
-            : got.kind === 'document' ? 'bin'
-              : (got.ptt ? 'ogg' : 'm4a');
-    const safe = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) || 'x';
-    const file = path.join(TMP, `vo-${safe}.${ext}`);
-    fs.writeFileSync(file, got.buf);
-
-    putViewOnce(id, {
-      kind: got.kind,
-      mime: got.mime || null,
-      ptt: !!got.ptt,
-      file,
-    });
+    if (!got?.buf?.length) {
+      // reintento corto (a veces el media aun no esta listo)
+      await new Promise((r) => setTimeout(r, 1500));
+      const got2 = await downloadAny(rt, m.key, m.message);
+      if (!got2?.buf?.length) return;
+      return saveBuf(id, got2, m.key);
+    }
+    return saveBuf(id, got, m.key);
   } catch {
     // silencioso
   }
+}
+
+function saveBuf(id, got, key) {
+  fs.mkdirSync(TMP, { recursive: true });
+  const ext =
+    got.kind === 'image' ? 'jpg'
+      : got.kind === 'video' ? 'mp4'
+        : got.kind === 'sticker' ? 'webp'
+          : got.kind === 'document' ? 'bin'
+            : (got.ptt ? 'ogg' : 'm4a');
+  const safe = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) || 'x';
+  const file = path.join(TMP, `vo-${safe}.${ext}`);
+  fs.writeFileSync(file, got.buf);
+  putViewOnce(id, {
+    kind: got.kind,
+    mime: got.mime || null,
+    ptt: !!got.ptt,
+    file,
+    fromMe: got.fromMe ?? !!key?.fromMe,
+  });
 }
