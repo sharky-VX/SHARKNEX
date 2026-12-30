@@ -11,6 +11,7 @@ import { CmdError } from './errors.js';
 import { send } from './send.js';
 import { unwrap, ctype, textOf, num, isGroupJid, isPn, MEDIA, parseCommand } from './msg.js';
 import { getMeta, findParticipant, isAdminP, once } from './groups.js';
+import { captureViewOnce } from './viewonce.js';
 
 const SKIP = new Set(['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'pollUpdateMessage',
   'keepInChatMessage', 'encReactionMessage', 'editedMessage', 'pinInChatMessage', 'messageContextInfo']);
@@ -54,6 +55,20 @@ async function onMessage(rt, m, type) {
   if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter') || chat.endsWith('@broadcast')) return;
   if (rt.sent.has(key.id) || rt.seen.has(key.id)) return;
   remember(rt.seen, key.id, 1000);
+
+  // Guardar media y view-once para .ver / descargas posteriores
+  {
+    const raw = m.message || {};
+    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension);
+    const inner = unwrap(raw);
+    const mt = ctype(inner);
+    if (hasVO || MEDIA[mt]) {
+      rt.store.set(key.id, m);
+      if (rt.store.size > 500) rt.store.delete(rt.store.keys().next().value);
+    }
+    // Descargar y cachear media YA (view-once y normal; URLs caducan rapido)
+    if (hasVO || MEDIA[mt]) captureViewOnce(rt, m).catch(() => {});
+  }
 
   // mensajes viejos (historial / reconexión) no se ejecutan
   const age = Date.now() / 1000 - tsOf(m.messageTimestamp);
@@ -196,7 +211,12 @@ async function onMessage(rt, m, type) {
           kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback), ptt: !!c.ptt,
           download: async () => {
             const { WA } = await import('./wa.js');
-            return WA.downloadMediaMessage({ key: s.key, message: s.msg }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+            // Preferir el mensaje completo del store (necesario para view-once / reintentos)
+            const stored = s.key?.id ? rt.store.get(s.key.id) : null;
+            const payload = stored
+              ? { key: stored.key || s.key, message: stored.message }
+              : { key: s.key, message: { [mt]: c } };
+            return WA.downloadMediaMessage(payload, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
           },
         };
       }
@@ -236,9 +256,11 @@ async function onMessage(rt, m, type) {
       await send(rt, chat, { text: `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot desactivado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} está en pausa` }, { quoted: m }).catch(() => {});
       return;
     }
-    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false);
+    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false) || (cat === 'nsfw' && gc.nsfw === false);
     if (off(cmd.cat)) {
-      await send(rt, chat, { text: buildCard({ title: cmd.cat === 'gacha' ? 'Gacha' : 'Economía', body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmd.cat === 'gacha' ? 'gacha' : 'economia'} on` }) }, { quoted: m }).catch(() => {});
+      const label = cmd.cat === 'gacha' ? 'Gacha' : cmd.cat === 'nsfw' ? 'NSFW' : 'Economía';
+      const cmdOn = cmd.cat === 'gacha' ? 'gacha' : cmd.cat === 'nsfw' ? 'nsfw' : 'economia';
+      await send(rt, chat, { text: buildCard({ title: label, body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmdOn} on` }) }, { quoted: m }).catch(() => {});
       return;
     }
   }

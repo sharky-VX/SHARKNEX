@@ -111,6 +111,28 @@ export default [
   switchFor('economia', 'Economía', 'economy', 'Activa o desactiva los comandos de economía en el grupo', true),
   switchFor('gacha', 'Gacha', 'gacha', 'Activa o desactiva los comandos de gacha en el grupo', true),
   {
+    name: 'nsfw',
+    aliases: ['nsfwmode'],
+    cat: 'grupos',
+    usage: 'on | off',
+    desc: 'Activa o desactiva los comandos NSFW en el grupo',
+    group: true,
+    admin: true,
+    run: async (ctx) => {
+      const g = (db.chats.data.groups[ctx.chat] ||= {});
+      const v = (ctx.args[0] || '').toLowerCase();
+      if (!v) {
+        const on = g.nsfw !== false;
+        await ctx.card({ title: 'NSFW', rows: [['Estado', on ? 'Activado' : 'Desactivado'], ['Uso', '.nsfw on  |  .nsfw off']] });
+        return;
+      }
+      if (!['on', 'off'].includes(v)) throw usageErr('Usa: .nsfw on  o  .nsfw off');
+      g.nsfw = v === 'on';
+      db.chats.save();
+      await ctx.card({ title: 'NSFW', rows: [['Estado', v === 'on' ? 'Activado' : 'Desactivado']] });
+    },
+  },
+  {
     name: 'miembros', aliases: ['members', 'cuantos'], cat: 'grupos', usage: '', desc: 'Cuántas personas hay en el grupo', group: true,
     run: async (ctx) => {
       const g = await ctx.group();
