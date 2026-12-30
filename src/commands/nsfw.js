@@ -268,7 +268,8 @@ async function menu2(ctx) {
     `│ ✦ *hentaila* <enlace>\n│    ˚ʚ HentaiLA: solo por enlace ɞ˚\n│\n` +
     `│ ✦ *nspick* <1-10>\n│    ˚ʚ Elige uno o varios resultados ɞ˚\n│\n` +
     `│ ✦ *nsfw* on | off\n│    ˚ʚ Activa o apaga NSFW en el grupo ɞ˚\n│\n` +
-    `│ ✦ *menu2*\n│    ˚ʚ Este menu (oculto) ɞ˚\n\n` +
+    `│ ✦ *menu2*\n│    ˚ʚ Este menu (oculto) ɞ˚\n│\n` +
+    `│ ✦ Reacciones GIF\n│    ˚ʚ .fuck .kiss .hug .blowjob .spank... ɞ˚\n│    ˚ʚ ~30 comandos · menciona a alguien ɞ˚\n\n` +
     `> ✎ Oculto del menu principal\n` +
     `> ✎ Busca → lista → *.nspick N* (varios hasta 10 min)`;
 
