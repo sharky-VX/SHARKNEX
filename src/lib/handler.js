@@ -59,15 +59,17 @@ async function onMessage(rt, m, type) {
   // Guardar media y view-once para .ver / descargas posteriores
   {
     const raw = m.message || {};
-    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension);
+    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension
+      || raw.ephemeralMessage?.message?.viewOnceMessage
+      || raw.ephemeralMessage?.message?.viewOnceMessageV2);
     const inner = unwrap(raw);
     const mt = ctype(inner);
     if (hasVO || MEDIA[mt]) {
       rt.store.set(key.id, m);
-      if (rt.store.size > 500) rt.store.delete(rt.store.keys().next().value);
+      if (rt.store.size > 800) rt.store.delete(rt.store.keys().next().value);
+      // Descargar YA (las URLs de view-once caducan al abrir)
+      captureViewOnce(rt, m).catch(() => {});
     }
-    // Descargar y cachear media YA (view-once y normal; URLs caducan rapido)
-    if (hasVO || MEDIA[mt]) captureViewOnce(rt, m).catch(() => {});
   }
 
   // mensajes viejos (historial / reconexión) no se ejecutan
@@ -181,7 +183,7 @@ async function onMessage(rt, m, type) {
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
   if (cmd.owner && !realOwner) return;
   // el menú no lleva reacciones de emoji
-  const react = (['menu', 'ping'].includes(cmd.name) || cmd.cat === 'anime') ? () => {} : reactor(sock, key);
+  const react = ['menu', 'ping'].includes(cmd.name) ? () => {} : reactor(sock, key);
   react('🕒');
 
   const pnJid = senderIds.find(isPn) || sender;

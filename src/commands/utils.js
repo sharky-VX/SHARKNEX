@@ -115,11 +115,11 @@ export default [
     name: 'ver',
     aliases: ['reveal', 'abrir', 'viewonce', 'vo'],
     cat: 'utils',
-    usage: '(responde a una imagen, video o nota de voz de una sola vez)',
-    desc: 'Revela imagen, video o nota de voz enviados como una sola vez',
+    usage: '(responde a imagen / video / audio / nota de voz / sticker)',
+    desc: 'Revela media de una sola vez o cualquier media citado',
     run: async (ctx) => {
       const fs = (await import('node:fs')).default;
-      const { getViewOnce, downloadAny } = await import('../lib/viewonce.js');
+      const { getViewOnce, downloadAny, extractMediaNode } = await import('../lib/viewonce.js');
       const { unwrap, ctype } = await import('../lib/msg.js');
       const { CmdError } = await import('../lib/errors.js');
 
@@ -128,14 +128,14 @@ export default [
       let mime = null;
       let ptt = false;
 
-      // id del mensaje citado
+      // datos del mensaje citado
       let qid = ctx.quoted?.id || null;
       let rawQuoted = null;
       let qParticipant = null;
       if (ctx.m?.message) {
-        const outer = unwrap(ctx.m.message);
+        const outer = unwrap(ctx.m.message) || ctx.m.message;
         const t = ctype(outer);
-        const ci = outer?.[t]?.contextInfo;
+        const ci = outer?.[t]?.contextInfo || outer?.contextInfo;
         if (ci) {
           qid = qid || ci.stanzaId || null;
           rawQuoted = ci.quotedMessage || null;
@@ -143,74 +143,114 @@ export default [
         }
       }
 
-      // 1) CACHE
-      if (qid) {
+      const apply = (got) => {
+        if (!got?.buf?.length) return false;
+        buf = got.buf;
+        kind = got.kind;
+        mime = got.mime;
+        ptt = !!got.ptt;
+        return true;
+      };
+
+      // 1) CACHE (media capturada al llegar)
+      if (!buf && qid) {
         const cached = getViewOnce(qid);
         if (cached?.file && fs.existsSync(cached.file)) {
           buf = fs.readFileSync(cached.file);
           kind = cached.kind;
           mime = cached.mime;
-          ptt = cached.ptt;
+          ptt = !!cached.ptt;
         }
       }
 
-      // 2) STORE
+      // 2) STORE completo del mensaje original
       if (!buf && qid) {
         const stored = ctx.rt.store.get(qid);
         if (stored?.message) {
-          const got = await downloadAny(ctx.rt, stored.key || { remoteJid: ctx.chat, id: qid, participant: qParticipant }, stored.message);
-          if (got?.buf?.length) {
-            buf = got.buf; kind = got.kind; mime = got.mime; ptt = got.ptt;
-          }
+          const key = stored.key || { remoteJid: ctx.chat, id: qid, participant: qParticipant, fromMe: false };
+          const got = await downloadAny(ctx.rt, key, stored.message);
+          apply(got);
         }
       }
 
-      // 3) quotedMessage crudo
+      // 3) quotedMessage crudo (con wrappers view-once)
       if (!buf && rawQuoted) {
-        const qkey = { remoteJid: ctx.chat, id: qid, participant: qParticipant };
+        const qkey = { remoteJid: ctx.chat, id: qid, participant: qParticipant, fromMe: false };
         const got = await downloadAny(ctx.rt, qkey, rawQuoted);
-        if (got?.buf?.length) {
-          buf = got.buf; kind = got.kind; mime = got.mime; ptt = got.ptt;
-        }
+        apply(got);
       }
 
-      // 4) helper media()
+      // 4) ctx.quoted.msg ya unwrapped
+      if (!buf && ctx.quoted?.msg) {
+        const qkey = ctx.quoted.key || { remoteJid: ctx.chat, id: qid, participant: qParticipant };
+        const wrapped = { ...(typeof ctx.quoted.msg === 'object' ? ctx.quoted.msg : {}) };
+        // reconstruir message envelope
+        const mt = ctype(ctx.quoted.msg);
+        const message = mt ? { [mt]: ctx.quoted.msg[mt] } : ctx.quoted.msg;
+        const got = await downloadAny(ctx.rt, qkey, message);
+        apply(got);
+      }
+
+      // 5) helper media() del bot (imagen/video/audio del quote o del propio mensaje)
       if (!buf) {
-        const media = ctx.media(['image', 'video', 'audio']);
+        const media = ctx.media(['image', 'video', 'audio', 'sticker', 'document']);
         if (media) {
           try {
             const b = await media.download();
             if (b?.length) {
-              buf = b; kind = media.kind; mime = media.mime; ptt = media.ptt;
+              buf = Buffer.from(b);
+              kind = media.kind;
+              mime = media.mime;
+              ptt = !!media.ptt;
             }
           } catch { /* */ }
         }
       }
 
+      // 6) si el propio mensaje trae media (alguien mando .ver con media adjunta)
+      if (!buf && ctx.m?.message) {
+        const got = await downloadAny(ctx.rt, ctx.m.key, ctx.m.message);
+        apply(got);
+      }
+
       if (!buf || !kind) {
         throw new CmdError(
           'No pude revelar ese media.\n' +
-          `> Cita detectada: *${qid ? 'si' : 'no'}*\n` +
-          `> Id: *${qid ? String(qid).slice(0, 20) : '-'}*\n` +
-          '> Responde al mensaje de una sola vez sin abrirlo.\n' +
-          '> Espera 2 segundos despues de que llegue y prueba .ver',
+          `> Cita: *${qid ? 'si' : 'no'}*\n` +
+          `> Id: *${qid ? String(qid).slice(0, 24) : '-'}*\n` +
+          '> Responde al mensaje (de una sola vez o normal).\n' +
+          '> Si es view-once, no lo abras antes: el bot lo guarda al llegar.',
           'VER',
         );
       }
 
       if (kind === 'image') {
-        await ctx.send({ image: buf, caption: '✦ *Revelado*\n> ✎ Imagen de una sola vez' }, { quoted: ctx.m });
+        await ctx.send({ image: buf, caption: '✦ *Revelado*\n> ✎ Imagen' }, { quoted: ctx.m });
         return;
       }
       if (kind === 'video') {
-        await ctx.send({ video: buf, mimetype: mime || 'video/mp4', caption: '✦ *Revelado*\n> ✎ Video de una sola vez' }, { quoted: ctx.m });
+        await ctx.send({ video: buf, mimetype: mime || 'video/mp4', caption: '✦ *Revelado*\n> ✎ Video' }, { quoted: ctx.m });
+        return;
+      }
+      if (kind === 'sticker') {
+        await ctx.send({ sticker: buf }, { quoted: ctx.m });
+        return;
+      }
+      if (kind === 'document') {
+        await ctx.send({
+          document: buf,
+          mimetype: mime || 'application/octet-stream',
+          fileName: 'revelado.bin',
+          caption: '✦ *Revelado*\n> ✎ Documento',
+        }, { quoted: ctx.m });
         return;
       }
 
+      // audio / nota de voz
       const isPtt = ptt || /ogg|opus/i.test(mime || '');
       await ctx.send({
         audio: buf,
-        mimetype: mime || (isPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'),
+        mimetype: mime || (isPtt ? 'audio/ogg; codecs=opus' : 'audio/mp4'),
         ptt: isPtt,
       }, { quoted: ctx.m });
     },
