@@ -22,7 +22,6 @@ export function getViewOnce(id) {
   clean();
   const s = String(id);
   if (cache.has(s)) return cache.get(s);
-  // match parcial
   for (const [k, v] of cache) {
     if (k.includes(s) || s.includes(k)) return v;
   }
@@ -41,19 +40,33 @@ export function putViewOnce(id, data) {
   cache.set(String(id), { ...data, at: Date.now() });
 }
 
-/** Normaliza mediaKey/fileEncSha256/etc que a veces vienen en base64 string */
+/** Convierte mediaKey / hashes a Buffer real (Baileys lo exige) */
+function toBuf(v) {
+  if (v == null) return v;
+  if (Buffer.isBuffer(v)) return v;
+  if (v instanceof Uint8Array) return Buffer.from(v);
+  if (typeof v === 'string') {
+    try { return Buffer.from(v, 'base64'); } catch { return v; }
+  }
+  if (v?.type === 'Buffer' && Array.isArray(v.data)) return Buffer.from(v.data);
+  if (Array.isArray(v) && v.every((n) => typeof n === 'number')) return Buffer.from(v);
+  if (typeof v === 'object') {
+    const keys = Object.keys(v);
+    if (keys.length && keys.every((k) => /^\d+$/.test(k))) {
+      const arr = keys.map(Number).sort((a, b) => a - b).map((k) => v[k]);
+      return Buffer.from(arr);
+    }
+  }
+  return v;
+}
+
 function normalizeContent(content) {
   if (!content || typeof content !== 'object') return content;
   const out = { ...content };
-  for (const k of ['mediaKey', 'fileSha256', 'fileEncSha256', 'jpegThumbnail', 'streamingSidecar']) {
-    const v = out[k];
-    if (typeof v === 'string' && v.length > 0) {
-      try { out[k] = Buffer.from(v, 'base64'); } catch { /* keep */ }
-    } else if (v && v.type === 'Buffer' && Array.isArray(v.data)) {
-      out[k] = Buffer.from(v.data);
-    } else if (v instanceof Uint8Array) {
-      out[k] = Buffer.from(v);
-    }
+  // viewOnce flag a veces rompe la descarga
+  delete out.viewOnce;
+  for (const k of ['mediaKey', 'fileSha256', 'fileEncSha256', 'jpegThumbnail', 'streamingSidecar', 'midQualityFileSha256']) {
+    if (out[k] != null) out[k] = toBuf(out[k]);
   }
   return out;
 }
@@ -70,20 +83,15 @@ export function extractMediaNode(message) {
     return null;
   };
 
-  // unwrap capas
   let cur = message;
   for (let i = 0; i < 8 && cur; i++) {
     const hit = tryNode(cur);
     if (hit) return hit;
     const inner = unwrap(cur);
-    if (inner && inner !== cur) {
-      cur = inner;
-      continue;
-    }
+    if (inner && inner !== cur) { cur = inner; continue; }
     break;
   }
 
-  // busqueda profunda
   const stack = [message];
   const seen = new Set();
   while (stack.length) {
@@ -99,7 +107,7 @@ export function extractMediaNode(message) {
       }
       if (k === 'message' && cur2[k]) stack.push(cur2[k]);
       if (/Message$/i.test(k) && cur2[k]) stack.push(cur2[k]);
-      if (cur2[k] && typeof cur2[k] === 'object' && cur2[k].message) stack.push(cur2[k].message);
+      if (cur2[k]?.message) stack.push(cur2[k].message);
     }
   }
   return null;
@@ -116,11 +124,11 @@ function keyVariants(key) {
   const jids = [...new Set([key.remoteJid, key.remoteJidAlt, key.remoteJidPn].filter(Boolean))];
   const parts = [...new Set([key.participant, key.participantAlt, key.participantPn].filter(Boolean))];
   const out = [];
-  for (const remoteJid of (jids.length ? jids : [undefined])) {
-    for (const fromMe of [true, false, !!key.fromMe]) {
-      out.push({ remoteJid: remoteJid || key.remoteJid, id: key.id, fromMe });
+  for (const remoteJid of (jids.length ? jids : [key.remoteJid])) {
+    for (const fromMe of [true, false]) {
+      out.push({ remoteJid, id: key.id, fromMe });
       for (const participant of parts) {
-        out.push({ remoteJid: remoteJid || key.remoteJid, id: key.id, fromMe, participant });
+        out.push({ remoteJid, id: key.id, fromMe, participant });
       }
     }
   }
@@ -136,29 +144,44 @@ function keyVariants(key) {
 export async function downloadAny(rt, key, message) {
   const { WA } = await import('./wa.js');
   const extracted = extractMediaNode(message);
-  if (!extracted) return null;
+  if (!extracted) return { error: 'sin nodo de media' };
 
   const { mediaType, kind, content } = extracted;
   const mime = content?.mimetype || null;
   const ptt = !!content?.ptt;
+  const errors = [];
 
-  // 1) downloadContentFromMessage — solo necesita el nodo (mediaKey)
-  try {
-    const stream = await WA.downloadContentFromMessage(content, kind);
-    const b = await streamToBuffer(stream);
-    if (b?.length) return { buf: b, kind, mime, ptt, fromMe: !!key?.fromMe };
-  } catch { /* next */ }
+  if (!content?.mediaKey && !content?.directPath && !content?.url) {
+    return { error: 'sin mediaKey/directPath/url' };
+  }
 
-  // 2) downloadMediaMessage con variantes de key + envoltorios
+  // tipos a probar (Baileys es sensible al string)
+  const types = [...new Set([
+    kind,
+    mediaType.replace(/Message$/i, '').toLowerCase(),
+    'image', 'video', 'audio', 'sticker', 'document',
+  ])];
+
+  // 1) downloadContentFromMessage
+  for (const t of types) {
+    try {
+      const stream = await WA.downloadContentFromMessage(content, t);
+      const b = await streamToBuffer(stream);
+      if (b?.length) return { buf: b, kind, mime, ptt, fromMe: !!key?.fromMe };
+    } catch (e) {
+      errors.push(`stream/${t}: ${(e.message || e).toString().slice(0, 80)}`);
+    }
+  }
+
+  // 2) downloadMediaMessage
   const keys = keyVariants(key);
   const messages = [
-    message,
     { [mediaType]: content },
-    { viewOnceMessage: { message: { [mediaType]: content } } },
+    message,
     { viewOnceMessageV2: { message: { [mediaType]: content } } },
+    { viewOnceMessage: { message: { [mediaType]: content } } },
     { viewOnceMessageV2Extension: { message: { [mediaType]: content } } },
     { ephemeralMessage: { message: { [mediaType]: content } } },
-    { ephemeralMessage: { message: { viewOnceMessageV2: { message: { [mediaType]: content } } } } },
   ];
 
   for (const k of keys) {
@@ -168,26 +191,36 @@ export async function downloadAny(rt, key, message) {
           { key: k, message: msg },
           'buffer',
           {},
-          { reuploadRequest: rt?.sock?.updateMediaMessage },
+          { reuploadRequest: rt?.sock?.updateMediaMessage, logger: undefined },
         );
         if (b?.length) return { buf: Buffer.from(b), kind, mime, ptt, fromMe: k.fromMe };
-      } catch { /* next */ }
+      } catch (e) {
+        errors.push(`dmm: ${(e.message || e).toString().slice(0, 60)}`);
+      }
     }
   }
 
-  // 3) reupload + retry
+  // 3) reupload + stream
   if (rt?.sock?.updateMediaMessage) {
-    for (const k of keys.slice(0, 4)) {
+    for (const k of keys.slice(0, 3)) {
       try {
         await rt.sock.updateMediaMessage({ key: k, message: { [mediaType]: content } });
-        const stream = await WA.downloadContentFromMessage(content, kind);
-        const b = await streamToBuffer(stream);
-        if (b?.length) return { buf: b, kind, mime, ptt, fromMe: k.fromMe };
-      } catch { /* next */ }
+        for (const t of types.slice(0, 3)) {
+          try {
+            const stream = await WA.downloadContentFromMessage(content, t);
+            const b = await streamToBuffer(stream);
+            if (b?.length) return { buf: b, kind, mime, ptt, fromMe: k.fromMe };
+          } catch (e) {
+            errors.push(`reup/${t}: ${(e.message || e).toString().slice(0, 60)}`);
+          }
+        }
+      } catch (e) {
+        errors.push(`reup: ${(e.message || e).toString().slice(0, 60)}`);
+      }
     }
   }
 
-  return null;
+  return { error: errors.filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(' | ') || 'descarga fallida' };
 }
 
 function saveBuf(id, got, key) {
@@ -215,7 +248,6 @@ export async function captureViewOnce(rt, m) {
     if (!m?.key?.id || !m?.message) return;
     const id = String(m.key.id);
 
-    // siempre guardar en store
     try {
       if (!rt.store) rt.store = new Map();
       rt.store.set(id, { key: m.key, message: m.message, messageTimestamp: m.messageTimestamp, pushName: m.pushName });

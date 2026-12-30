@@ -127,6 +127,7 @@ export default [
       let kind = null;
       let mime = null;
       let ptt = false;
+      let lastErr = '';
 
       let qid = ctx.quoted?.id || null;
       let rawQuoted = null;
@@ -143,7 +144,9 @@ export default [
       }
 
       const apply = (got) => {
-        if (!got?.buf?.length) return false;
+        if (!got) return false;
+        if (got.error) { lastErr = got.error; return false; }
+        if (!got.buf?.length) return false;
         buf = got.buf;
         kind = got.kind;
         mime = got.mime;
@@ -170,7 +173,7 @@ export default [
       if (!buf && qid) {
         let cached = getViewOnce(qid);
         if (!cached?.file) {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, 1200));
           cached = getViewOnce(qid);
         }
         if (cached?.file && fs.existsSync(cached.file)) {
@@ -197,10 +200,10 @@ export default [
         }
       }
 
-      // 3) quotedMessage CRUDO (lo mas importante si no hubo store)
+      // 3) quotedMessage (prioridad alta)
       if (!buf && rawQuoted) {
         await tryDownload(
-          { remoteJid: ctx.chat, id: qid, participant: qParticipant, fromMe: true },
+          { remoteJid: ctx.chat, id: qid, participant: qParticipant },
           rawQuoted,
         );
       }
@@ -226,11 +229,13 @@ export default [
               mime = media.mime;
               ptt = !!media.ptt;
             }
-          } catch { /* */ }
+          } catch (e) {
+            lastErr = (e.message || String(e)).slice(0, 80);
+          }
         }
       }
 
-      // 6) media adjunta al .ver
+      // 6) adjunto al .ver
       if (!buf && ctx.m?.message) {
         await tryDownload(ctx.m.key, ctx.m.message);
       }
@@ -241,9 +246,9 @@ export default [
         throw new CmdError(
           'No pude revelar ese media.\n' +
           `> Cita: *${qid ? 'si' : 'no'}* · Store: *${inStore ? 'si' : 'no'}* · Keys: *${hasQuoteMedia ? 'si' : 'no'}*\n` +
-          `> Id: *${qid ? String(qid).slice(0, 28) : '-'}*\n` +
-          '> Responde al view-once *sin abrirlo*.\n' +
-          '> Mejor: que *otra persona* lo mande en privado o grupo.',
+          (lastErr ? `> Error: *${lastErr.slice(0, 100)}*\n` : '') +
+          '> Responde sin abrir el view-once.\n' +
+          '> Ideal: otra persona lo manda en grupo/privado.',
           'VER',
         );
       }
@@ -270,6 +275,7 @@ export default [
         return;
       }
 
+      // audio / nota de voz → se reenvía como nota de voz si era ptt
       const isPtt = ptt || /ogg|opus/i.test(mime || '');
       await ctx.send({
         audio: buf,
