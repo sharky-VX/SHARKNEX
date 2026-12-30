@@ -33,6 +33,23 @@ const R = [
   ['sleep', 'se duerme con', '(-ω-)zzz', 'sleep', 'se duerme'],
   ['laugh', 'se ríe de', '(≧▽≦)', 'laugh', 'se ríe'],
   ['handhold', 'toma de la mano a', '(｡ᵔ◡ᵔ｡)', 'handhold', 'se toma de la mano'],
+  ['lick', 'lame a', '(´∀｀)♡', 'lick', 'se lame los labios'],
+  ['run', 'corre hacia', '(ﾉ°ο°)ﾉ', 'run', 'sale corriendo'],
+  ['angry', 'se enoja con', '(╬ಠ益ಠ)', 'angry', 'se enoja'],
+  ['think', 'piensa en', '(￢_￢)', 'think', 'piensa'],
+  ['nope', 'rechaza a', '(＞﹏＜)', 'nope', 'dice que no'],
+  ['peck', 'le da un besito a', '(˘⌣˘)♡', 'peck', 'se da un besito'],
+  ['feed', 'le da de comer a', '(´∀｀)', 'feed', 'come algo'],
+  ['facepalm', 'se da una palmada en la cara por', '(－‸ლ)', 'facepalm', 'se da una palmada en la cara'],
+  ['stare', 'mira fijamente a', '(・_・)', 'stare', 'mira fijamente'],
+  ['bored', 'se aburre con', '(－_－)', 'bored', 'se aburre'],
+  ['thumbsup', 'le da el pulgar arriba a', '(b￣▽￣)b', 'thumbsup', 'da el pulgar arriba'],
+  ['yawn', 'bosteza junto a', '(ᵕ—ᴗ—)', 'yawn', 'bosteza'],
+  ['punch', 'le da un puñetazo a', '(ง •̀_•́)ง', 'punch', 'se da un puñetazo'],
+  ['nod', 'asiente ante', '(^_^)/', 'nod', 'asiente'],
+  ['shoot', 'le dispara a', '(⌐■_■)', 'shoot', 'dispara al aire'],
+  ['handhold2', 'le agarra la mano a', '(っ´ω`)っ', 'handhold', 'se agarra la mano'],
+
 ];
 
 // GIF de nekos.best -> MP4 (para que WhatsApp lo reproduzca en bucle) + miniatura del primer cuadro
@@ -70,7 +87,7 @@ export default R.map(([name, verb, face, cat, solo]) => ({
       return 'alguien';
     };
     const yo = ctx.pushName || nombre(actor);
-    const body = target ? `${yo} ${verb} ${nombre(target)}` : `${yo} ${solo}`;
+    const body = `${target ? `*${yo}* ${verb} *${nombre(target)}*` : `*${yo}* ${solo}`}\n${face}`;
     const mentions = [];
     const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
     const conv = gif ? await gifMp4(gif).catch(() => null) : null;
