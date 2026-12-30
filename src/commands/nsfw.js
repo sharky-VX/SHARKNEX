@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import { cfg } from '../config.js';
 import { usageErr, CmdError } from '../lib/errors.js';
-import { ytdlp, rm } from '../lib/media.js';
+import { ytdlp, rm, tmpFile } from '../lib/media.js';
 import { clip, bold } from '../lib/fmt.js';
 import { bannerBuffer } from '../lib/banner.js';
 import { num } from '../lib/msg.js';
-import { getText } from '../lib/http.js';
+import { getText, getBuf } from '../lib/http.js';
 
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim());
 
@@ -216,6 +216,49 @@ async function searchHentaila(q) {
   return results;
 }
 
+async function resolveDirectMp4(pageUrl) {
+  try {
+    const html = await getText(pageUrl, {
+      timeout: 18000,
+      headers: {
+        ...UA,
+        referer: pageUrl,
+      },
+    });
+    const found = [];
+    // solo URLs que terminan en .mp4 (o .mp4?query)
+    const re = /https?:\/\/[a-zA-Z0-9._:-]+(?:\/[\w.\-~%]+)*\/video\.mp4(?:\?[^\s"'<>]*)?/gi;
+    let m;
+    while ((m = re.exec(html))) {
+      if (!found.includes(m[0])) found.push(m[0]);
+    }
+    const re2 = /https?:\/\/[a-zA-Z0-9._:-]+(?:\/[\w.\-~%]+)*\.mp4(?:\?[^\s"'<>]*)?/gi;
+    while ((m = re2.exec(html))) {
+      const u = m[0];
+      if (/\.(?:js|css|gif|jpg|png|webp)(?:\?|$)/i.test(u)) continue;
+      if (!found.includes(u)) found.push(u);
+    }
+    return found[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeEmbedUrl(u) {
+  let s = String(u || '').trim();
+  if (!s) return null;
+  // mp4upload embed -> id page
+  let m = s.match(/mp4upload\.com\/embed-([a-z0-9]+)/i);
+  if (m) return `https://www.mp4upload.com/${m[1]}`;
+  // mega embed -> file
+  m = s.match(/mega\.nz\/embed\/([^#\s]+)(#.+)?/i);
+  if (m) return `https://mega.nz/file/${m[1]}${m[2] || ''}`;
+  // yourupload embed
+  m = s.match(/yourupload\.com\/embed\/([a-z0-9]+)/i);
+  if (m) return `https://www.yourupload.com/watch/${m[1]}`;
+  return s;
+}
+
 async function resolveHentailaEmbeds(pageUrl) {
   const m = String(pageUrl).match(/hentaila\.com\/media\/([a-z0-9-]+)(?:\/(\d+))?/i);
   if (!m) throw new CmdError('Enlace de HentaiLA invalido.\n> Ejemplo: https://hentaila.com/media/nombre/1', 'NSFW');
@@ -232,18 +275,30 @@ async function resolveHentailaEmbeds(pageUrl) {
     : `HentaiLA ${slug} Ep ${ep}`;
   const embeds = root?.embeds?.SUB || root?.embeds || [];
   const downloads = root?.downloads?.SUB || root?.downloads || [];
-  const urls = [];
-  const prefer = (u) => {
-    const s = String(u || '');
-    if (/mp4upload|voe\.sx|streamwish|filemoon|dood|mega\.nz|yourupload|vidhide|ghbrisk|ryderjet/i.test(s)) return 0;
-    if (/dotanborito|cdn\./i.test(s)) return 2;
-    return 1;
-  };
-  for (const e of [...(Array.isArray(embeds) ? embeds : []), ...(Array.isArray(downloads) ? downloads : [])]) {
+  const raw = [];
+  for (const e of [...(Array.isArray(downloads) ? downloads : []), ...(Array.isArray(embeds) ? embeds : [])]) {
     const u = typeof e === 'string' ? e : e?.url;
-    if (u && /^https?:\/\//i.test(u) && !urls.includes(u)) urls.push(u);
+    if (u && /^https?:\/\//i.test(u) && !raw.includes(u)) raw.push(u);
   }
-  urls.sort((a, b) => prefer(a) - prefer(b));
+  const urls = [];
+  const seen = new Set();
+  for (const u of raw) {
+    const n = normalizeEmbedUrl(u);
+    if (n && !seen.has(n)) { seen.add(n); urls.push(n); }
+    if (u && !seen.has(u)) { seen.add(u); urls.push(u); }
+  }
+  // Prefer hosts yt-dlp / direct scrape handle well
+  const score = (u) => {
+    const s = String(u);
+    if (/\.mp4(\?|$)/i.test(s)) return 0;
+    if (/mp4upload\.com/i.test(s)) return 1;
+    if (/voe\.sx|streamwish|filemoon|dood|ghbrisk|streamtape/i.test(s)) return 2;
+    if (/yourupload|vidhide|ryderjet/i.test(s)) return 3;
+    if (/mega\.nz/i.test(s)) return 5;
+    if (/dotanborito|cdn\./i.test(s)) return 6;
+    return 4;
+  };
+  urls.sort((a, b) => score(a) - score(b));
   return { title, urls, pageUrl: `https://hentaila.com/media/${slug}/${ep}` };
 }
 
@@ -260,9 +315,42 @@ async function downloadUrl(ctx, name, url) {
   if (/hentaila\.com/i.test(url)) {
     const { title, urls, pageUrl } = await resolveHentailaEmbeds(url);
     if (!urls.length) throw new CmdError('No encontre servidores de video en esa pagina.', 'NSFW');
+
     let lastErr = null;
-    for (const embed of urls.slice(0, 6)) {
+    for (const embed of urls.slice(0, 8)) {
       try {
+        // 1) Si es mp4upload (o similar), sacar .mp4 directo
+        let direct = null;
+        if (/mp4upload\.com/i.test(embed) || /yourupload\.com/i.test(embed)) {
+          direct = await resolveDirectMp4(embed);
+        }
+        if (/\.mp4(\?|$)/i.test(embed)) direct = embed;
+
+        if (direct) {
+          const buf = await getBuf(direct, {
+            timeout: 120000,
+            headers: {
+              ...UA,
+              referer: embed,
+              origin: 'https://www.mp4upload.com',
+            },
+          });
+          if (!buf || buf.length < 50000) throw new Error('Archivo vacio o incompleto');
+          if (buf.length > cfg.maxFileMB * 1024 * 1024) {
+            throw new CmdError('El video pesa demasiado para WhatsApp.', 'NSFW');
+          }
+          const file = tmpFile('mp4');
+          fs.writeFileSync(file, buf);
+          try {
+            const rows = [['Fuente', name], ['Titulo', clip(title, 70)], ['Enlace', pageUrl]];
+            await ctx.card({ title: name, rows, video: { url: file }, forward: true });
+            return;
+          } finally {
+            rm(file);
+          }
+        }
+
+        // 2) yt-dlp sobre el embed
         const { file, meta } = await ytdlp(embed, 'video');
         try {
           if (fs.statSync(file).size > cfg.maxFileMB * 1024 * 1024) {
@@ -282,7 +370,7 @@ async function downloadUrl(ctx, name, url) {
       }
     }
     throw new CmdError(
-      `No pude descargar los embeds de HentaiLA.\n> ${clip(lastErr?.message || 'Sin servidores', 120)}`,
+      `No pude descargar el video de HentaiLA.\n> ${clip(lastErr?.message || 'Sin servidores validos', 140)}`,
       'NSFW',
     );
   }
