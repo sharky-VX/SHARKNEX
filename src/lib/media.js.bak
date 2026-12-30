@@ -31,9 +31,11 @@ export async function ytdlp(url, kind) {
     ? 'ba[ext=m4a]/ba/b'
     : '18/b[height<=480][ext=mp4]/b[height<=720][ext=mp4]/b[ext=mp4]/b';
   const args = ['--no-playlist', '--no-warnings', '--no-progress', '-q', '--socket-timeout', '15',
-    '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s', '--no-simulate',
+    '--print', 'before_dl:@@%(title)s@@%(duration_string)s@@%(uploader)s@@%(thumbnail)s', '--no-simulate',
     '--max-filesize', `${cfg.maxFileMB}M`, '--concurrent-fragments', '4', '-f', fmt, '-o', out];
   if (cfg.ytdlpCookies) args.push('--cookies', cfg.ytdlpCookies);
+  // proxy propio (YTDLP_PROXY, p. ej. http://usuario:clave@host:puerto) para salir por otra IP
+  if (cfg.ytdlpProxy) args.push('--proxy', cfg.ytdlpProxy);
   args.push(url);
   let stdout = '';
   try {
@@ -51,9 +53,9 @@ export async function ytdlp(url, kind) {
     rm(file); file = conv;
   }
   const line = stdout.split('\n').find((l) => l.startsWith('@@')) || '';
-  const [, title, duration, uploader] = line.split('@@');
+  const [, title, duration, uploader, thumb] = line.split('@@');
   const clean = (v) => (v && v !== 'NA' ? v : '');
-  return { file, meta: { title: clean(title), duration: clean(duration), uploader: clean(uploader) } };
+  return { file, meta: { title: clean(title), duration: clean(duration), uploader: clean(uploader), thumb: clean(thumb) } };
 }
 
 // ───────── Stickers ─────────
@@ -99,12 +101,13 @@ export async function toWebp(buffer, { animated, pack, author, seconds = 6 }) {
     if (!animated) {
       await ffmpeg(['-i', inp, '-vf', SQ, '-c:v', 'libwebp', '-lossless', '0', '-q:v', '65', '-an', outp]);
     } else {
-      const tries = [{ fps: 30, q: 50, s: 512 }, { fps: 20, q: 40, s: 512 }, { fps: 15, q: 30, s: 400 }, { fps: 10, q: 25, s: 320 }];
+      // máximo 1 MB por sticker, siempre con la duración completa (solo baja calidad/fps si hace falta)
+      const tries = [{ fps: 20, q: 40, s: 512 }, { fps: 20, q: 30, s: 512 }, { fps: 15, q: 26, s: 512 }, { fps: 15, q: 20, s: 400 }, { fps: 12, q: 16, s: 320 }];
       for (const t of tries) {
         const vf = SQ.replaceAll('512', String(t.s));
         await ffmpeg(['-t', String(seconds), '-i', inp, '-vf', `fps=${t.fps},${vf}`, '-c:v', 'libwebp', '-q:v', String(t.q),
           '-loop', '0', '-preset', 'default', '-an', '-fps_mode', 'passthrough', outp]);
-        if (fs.statSync(outp).size < 1000 * 1024) break;
+        if (fs.statSync(outp).size <= 1000 * 1024) break;
       }
     }
     return await withExif(fs.readFileSync(outp), pack, author);
