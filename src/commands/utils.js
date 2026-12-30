@@ -119,7 +119,7 @@ export default [
     desc: 'Revela media de una sola vez o cualquier media citado',
     run: async (ctx) => {
       const fs = (await import('node:fs')).default;
-      const { getViewOnce, downloadAny } = await import('../lib/viewonce.js');
+      const { getViewOnce, downloadAny, extractMediaNode } = await import('../lib/viewonce.js');
       const { unwrap, ctype } = await import('../lib/msg.js');
       const { CmdError } = await import('../lib/errors.js');
 
@@ -153,8 +153,7 @@ export default [
 
       const tryDownload = async (keyBase, message) => {
         if (!message) return false;
-        // probar fromMe true y false
-        for (const fromMe of [true, false, !!keyBase?.fromMe]) {
+        for (const fromMe of [true, false]) {
           const key = {
             remoteJid: keyBase?.remoteJid || ctx.chat,
             id: keyBase?.id || qid,
@@ -167,11 +166,11 @@ export default [
         return false;
       };
 
-      // 1) CACHE — si acaba de llegar, espera un momento y reintenta
+      // 1) CACHE
       if (!buf && qid) {
         let cached = getViewOnce(qid);
         if (!cached?.file) {
-          await new Promise((r) => setTimeout(r, 1800));
+          await new Promise((r) => setTimeout(r, 1500));
           cached = getViewOnce(qid);
         }
         if (cached?.file && fs.existsSync(cached.file)) {
@@ -182,11 +181,10 @@ export default [
         }
       }
 
-      // 2) STORE (mensaje original guardado al llegar)
-      if (!buf && qid) {
+      // 2) STORE
+      if (!buf && qid && ctx.rt.store) {
         let stored = ctx.rt.store.get(qid);
-        // buscar por id parcial si no hay match exacto
-        if (!stored?.message && ctx.rt.store?.size) {
+        if (!stored?.message) {
           for (const [sid, val] of ctx.rt.store) {
             if (String(sid) === String(qid) || String(sid).includes(String(qid)) || String(qid).includes(String(sid))) {
               stored = val;
@@ -199,15 +197,15 @@ export default [
         }
       }
 
-      // 3) quotedMessage crudo del contextInfo
+      // 3) quotedMessage CRUDO (lo mas importante si no hubo store)
       if (!buf && rawQuoted) {
         await tryDownload(
-          { remoteJid: ctx.chat, id: qid, participant: qParticipant },
+          { remoteJid: ctx.chat, id: qid, participant: qParticipant, fromMe: true },
           rawQuoted,
         );
       }
 
-      // 4) ctx.quoted ya unwrapped
+      // 4) ctx.quoted.msg
       if (!buf && ctx.quoted?.msg) {
         const mt = ctype(ctx.quoted.msg);
         const message = mt && ctx.quoted.msg[mt]
@@ -216,7 +214,7 @@ export default [
         await tryDownload(ctx.quoted.key || { remoteJid: ctx.chat, id: qid }, message);
       }
 
-      // 5) helper media() del framework
+      // 5) media() helper
       if (!buf) {
         const media = ctx.media(['image', 'video', 'audio', 'sticker', 'document']);
         if (media) {
@@ -232,21 +230,20 @@ export default [
         }
       }
 
-      // 6) media adjunta al propio .ver
+      // 6) media adjunta al .ver
       if (!buf && ctx.m?.message) {
         await tryDownload(ctx.m.key, ctx.m.message);
       }
 
       if (!buf || !kind) {
-        const inStore = !!(qid && ctx.rt.store.get(qid));
+        const inStore = !!(qid && ctx.rt.store?.get(qid));
+        const hasQuoteMedia = !!(rawQuoted && extractMediaNode(rawQuoted));
         throw new CmdError(
           'No pude revelar ese media.\n' +
-          `> Cita: *${qid ? 'si' : 'no'}* · Store: *${inStore ? 'si' : 'no'}*\n` +
+          `> Cita: *${qid ? 'si' : 'no'}* · Store: *${inStore ? 'si' : 'no'}* · Keys: *${hasQuoteMedia ? 'si' : 'no'}*\n` +
           `> Id: *${qid ? String(qid).slice(0, 28) : '-'}*\n` +
-          '> Si es view-once en *chat contigo mismo*, WhatsApp casi nunca\n' +
-          '> entrega el archivo al bot. Prueba asi:\n' +
-          '> 1) Que *otra persona* te mande el view-once\n' +
-          '> 2) O en un *grupo*, sin abrirlo, responde .ver',
+          '> Responde al view-once *sin abrirlo*.\n' +
+          '> Mejor: que *otra persona* lo mande en privado o grupo.',
           'VER',
         );
       }
