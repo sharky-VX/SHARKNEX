@@ -70,18 +70,25 @@ async function streamToBuffer(stream) {
 
 function keyVariants(key) {
   if (!key) return [];
-  const base = {
-    remoteJid: key.remoteJid,
-    id: key.id,
-    participant: key.participant,
-  };
-  // Probar fromMe true y false (chat contigo mismo / otro dispositivo)
-  return [
-    { ...base, fromMe: !!key.fromMe },
-    { ...base, fromMe: !key.fromMe },
-    { ...base, fromMe: true },
-    { ...base, fromMe: false },
-  ].filter((k, i, arr) => i === arr.findIndex((x) => x.fromMe === k.fromMe && x.id === k.id));
+  const jids = [...new Set([key.remoteJid, key.remoteJidAlt, key.remoteJidPn].filter(Boolean))];
+  const parts = [...new Set([key.participant, key.participantAlt, key.participantPn].filter(Boolean))];
+  const out = [];
+  for (const remoteJid of (jids.length ? jids : [key.remoteJid])) {
+    for (const fromMe of [!!key.fromMe, !key.fromMe, true, false]) {
+      out.push({ remoteJid, id: key.id, fromMe, participant: key.participant });
+      for (const participant of parts) {
+        out.push({ remoteJid, id: key.id, fromMe, participant });
+      }
+    }
+  }
+  // dedupe
+  const seen = new Set();
+  return out.filter((k) => {
+    const sig = `${k.remoteJid}|${k.id}|${k.fromMe}|${k.participant || ''}`;
+    if (seen.has(sig)) return false;
+    seen.add(sig);
+    return true;
+  });
 }
 
 /** Descarga media con varios metodos y variantes de key */

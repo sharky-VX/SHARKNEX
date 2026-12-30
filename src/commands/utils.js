@@ -184,7 +184,16 @@ export default [
 
       // 2) STORE (mensaje original guardado al llegar)
       if (!buf && qid) {
-        const stored = ctx.rt.store.get(qid);
+        let stored = ctx.rt.store.get(qid);
+        // buscar por id parcial si no hay match exacto
+        if (!stored?.message && ctx.rt.store?.size) {
+          for (const [sid, val] of ctx.rt.store) {
+            if (String(sid) === String(qid) || String(sid).includes(String(qid)) || String(qid).includes(String(sid))) {
+              stored = val;
+              break;
+            }
+          }
+        }
         if (stored?.message) {
           await tryDownload(stored.key || { remoteJid: ctx.chat, id: qid, participant: qParticipant }, stored.message);
         }
@@ -229,12 +238,15 @@ export default [
       }
 
       if (!buf || !kind) {
+        const inStore = !!(qid && ctx.rt.store.get(qid));
         throw new CmdError(
           'No pude revelar ese media.\n' +
-          `> Cita: *${qid ? 'si' : 'no'}*\n` +
+          `> Cita: *${qid ? 'si' : 'no'}* · Store: *${inStore ? 'si' : 'no'}*\n` +
           `> Id: *${qid ? String(qid).slice(0, 28) : '-'}*\n` +
-          '> Responde al mensaje sin abrirlo (si es una sola vez).\n' +
-          '> Espera 2 s despues de que llegue y prueba de nuevo.',
+          '> Si es view-once en *chat contigo mismo*, WhatsApp casi nunca\n' +
+          '> entrega el archivo al bot. Prueba asi:\n' +
+          '> 1) Que *otra persona* te mande el view-once\n' +
+          '> 2) O en un *grupo*, sin abrirlo, responde .ver',
           'VER',
         );
       }

@@ -53,6 +53,25 @@ async function onMessage(rt, m, type) {
   if (!key?.id || !m.message) return;
   const chat = key.remoteJid;
   if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter') || chat.endsWith('@broadcast')) return;
+
+  // CAPTURAR MEDIA ANTES de filtrar seen/sent (view-once caduca rapido)
+  {
+    const raw = m.message || {};
+    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension
+      || raw.ephemeralMessage?.message?.viewOnceMessage
+      || raw.ephemeralMessage?.message?.viewOnceMessageV2
+      || raw.ephemeralMessage?.message?.viewOnceMessageV2Extension);
+    const inner = unwrap(raw);
+    const mt = ctype(inner);
+    if (hasVO || MEDIA[mt]) {
+      try {
+        rt.store.set(String(key.id), { key: m.key, message: m.message, messageTimestamp: m.messageTimestamp, pushName: m.pushName });
+        if (rt.store.size > 800) rt.store.delete(rt.store.keys().next().value);
+      } catch { /* */ }
+      captureViewOnce(rt, m).catch(() => {});
+    }
+  }
+
   if (rt.sent.has(key.id) || rt.seen.has(key.id)) return;
   remember(rt.seen, key.id, 1000);
 
