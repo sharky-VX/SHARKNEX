@@ -67,7 +67,7 @@ async function connect(rt, pair) {
     syncFullHistory: false,
     shouldSyncHistoryMessage: () => false,
     generateHighQualityLinkPreview: false,
-    emitOwnEvents: true, // capturar view-once del mismo numero / otro dispositivo
+    emitOwnEvents: false,
     keepAliveIntervalMs: 25000,
     connectTimeoutMs: 60000,
     defaultQueryTimeoutMs: 60000,

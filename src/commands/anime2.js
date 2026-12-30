@@ -35,16 +35,17 @@ const R = [
   ['handhold', 'toma de la mano a', '(｡ᵔ◡ᵔ｡)', 'handhold', 'se toma de la mano'],
 ];
 
-// GIF de nekos.best convertido a MP4 (WhatsApp lo reproduce en bucle como GIF)
+// GIF de nekos.best -> MP4 (para que WhatsApp lo reproduzca en bucle) + miniatura del primer cuadro
 async function gifMp4(url) {
   const buf = await getBuf(url, { timeout: 20000 });
-  const inp = tmpFile('gif'); const out = tmpFile('mp4');
+  const inp = tmpFile('gif'); const out = tmpFile('mp4'); const thumbF = tmpFile('jpg');
   fs.writeFileSync(inp, buf);
   try {
-    // MP4 compatible y nítido (WhatsApp lo muestra como GIF en bucle)
     await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-r', '15', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-an', '-t', '8', out], { timeout: 60000 });
-    return fs.readFileSync(out);
-  } finally { rm(inp, out); }
+    await ffmpeg(['-y', '-i', out, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 }).catch(() => {});
+    const thumb = fs.existsSync(thumbF) ? fs.readFileSync(thumbF) : null;
+    return { mp4: fs.readFileSync(out), thumb };
+  } finally { rm(inp, out, thumbF); }
 }
 
 export default R.map(([name, verb, face, cat, solo]) => ({
@@ -72,8 +73,8 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const body = target ? `${yo} ${verb} ${nombre(target)}` : `${yo} ${solo}`;
     const mentions = [];
     const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
-    const mp4 = gif ? await gifMp4(gif).catch(() => null) : null;
-    if (mp4) return ctx.send({ video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: body, mentions }, { quoted: ctx.m });
+    const conv = gif ? await gifMp4(gif).catch(() => null) : null;
+    if (conv?.mp4) return ctx.send({ video: conv.mp4, gifPlayback: true, mimetype: 'video/mp4', jpegThumbnail: conv.thumb || undefined, caption: body, mentions }, { quoted: ctx.m });
     return ctx.send({ text: body, mentions }, { quoted: ctx.m });
   },
 }));
