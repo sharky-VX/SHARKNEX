@@ -57,7 +57,17 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const t = real || ctx.quoted?.sender || null;
     const target = t && t !== actor ? t : null;
     const who = (j) => `@${num(j)}`;
-    const nombre = (j) => ctx.chat && j ? (db.chats.data.groups[ctx.chat]?.members?.[num(j)] || db.eco.data.users[num(j)]?.name || 'alguien') : 'alguien';
+    const nombre = (j) => {
+      if (!j) return 'alguien';
+      if (ctx.quoted?.sender === j && ctx.quoted?.pushName) return ctx.quoted.pushName;
+      const ids = [num(j), db.meta.data.alias?.[num(j)]].filter(Boolean);
+      for (const id of ids) {
+        const n = db.profiles.data.list[id]?.name || db.eco.data.users[id]?.name;
+        if (n) return n;
+        for (const g of Object.values(db.chats.data.groups)) { const mm = g.members?.[id]; if (mm) return mm; }
+      }
+      return 'alguien';
+    };
     const yo = ctx.pushName || nombre(actor);
     const body = target ? `${yo} ${verb} ${nombre(target)}` : `${yo} ${solo}`;
     const mentions = [];
