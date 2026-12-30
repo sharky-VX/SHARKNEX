@@ -105,7 +105,9 @@ async function gifMp4(url) {
   fs.writeFileSync(inp, buf);
   try {
     await ffmpeg(['-y', '-i', inp, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-r', '15', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-an', '-t', '8', out], { timeout: 60000 });
-    await ffmpeg(['-y', '-i', out, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 }).catch(() => {});
+    // miniatura obligatoria: del GIF original; si falla, del MP4 convertido
+    await ffmpeg(['-y', '-i', inp, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 })
+      .catch(() => ffmpeg(['-y', '-i', out, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 }).catch(() => {}));
     const thumb = fs.existsSync(thumbF) ? fs.readFileSync(thumbF) : null;
     return { mp4: fs.readFileSync(out), thumb };
   } finally { rm(inp, out, thumbF); }
