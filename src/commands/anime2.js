@@ -50,6 +50,11 @@ const R = [
   ['shoot', 'le dispara a', '(⌐■_■)', 'shoot', 'dispara al aire'],
   ['handhold2', 'le agarra la mano a', '(っ´ω`)っ', 'handhold', 'se agarra la mano'],
 
+  ['glomp', 'se lanza a abrazar a', '(≧∇≦)/', 'w:glomp', 'se lanza a abrazar'],
+  ['cringe', 'se avergüenza por culpa de', '(⁄ ⁄>⁄ ▽ ⁄<⁄ ⁄)', 'w:cringe', 'se avergüenza'],
+  ['bully', 'molesta a', '(¬_¬)', 'w:bully', 'molesta a todos'],
+  ['awoo', 'aúlla de emoción por', '(ᵔᴥᵔ)', 'w:awoo', 'aúlla de emoción'],
+  ['kill', 'lanza una mirada asesina a', '(ಠ_ಠ)', 'stare', 'lanza una mirada asesina'],
 ];
 
 // GIF de nekos.best -> MP4 (para que WhatsApp lo reproduzca en bucle) + miniatura del primer cuadro
@@ -89,7 +94,9 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const yo = ctx.pushName || nombre(actor);
     const body = `${target ? `*${yo}* ${verb} *${nombre(target)}*` : `*${yo}* ${solo}`}\n${face}`;
     const mentions = [];
-    const gif = await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
+    const gif = cat.startsWith('w:')
+      ? await getJson(`https://api.waifu.pics/sfw/${cat.slice(2)}`, { timeout: 8000 }).then((j) => j.url).catch(() => null)
+      : await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
     const conv = gif ? await gifMp4(gif).catch(() => null) : null;
     if (conv?.mp4) return ctx.send({ video: conv.mp4, gifPlayback: true, mimetype: 'video/mp4', jpegThumbnail: conv.thumb || undefined, caption: body, mentions }, { quoted: ctx.m });
     return ctx.send({ text: body, mentions }, { quoted: ctx.m });
