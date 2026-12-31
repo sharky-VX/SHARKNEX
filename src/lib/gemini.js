@@ -1,3 +1,4 @@
+import { withPref } from './modelcfg.js';
 import { cfg } from '../config.js';
 import { CmdError } from './errors.js';
 
@@ -35,7 +36,7 @@ async function call(model, variant, body, key = cfg.geminiKey) {
   return { res, data };
 }
 
-export async function gemini({ system, history = [], text, image, images = [], maxTokens = 500, key, models }) {
+export async function gemini({ system, history = [], text, image, images = [], maxTokens = 500, key, models, pref }) {
   const apiKey = key || cfg.geminiKey;
   if (!apiKey) throw new CmdError('Falta GEMINI_API_KEY en el archivo .env del servidor.', 'IA');
   const parts = [{ text }];
@@ -45,7 +46,7 @@ export async function gemini({ system, history = [], text, image, images = [], m
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
   let lastMsg = 'sin respuesta';
-  for (const model of (models || await candidates())) {
+  for (const model of (pref ? withPref(pref, models || await candidates()) : (models || await candidates()))) {
     const variants = memo.has(model) ? [memo.get(model)] : ['think', 'plain'];
     for (const v of variants) {
       let r;

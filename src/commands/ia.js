@@ -106,7 +106,7 @@ export default [
           db.chats.save();
         }
       }
-      const out = waFormat(await gemini({ system: system(ctx) + '\n' + (await identityCtx(ctx)), history: (image || images.length) ? [] : history(ctx), text: q, image, images, maxTokens: 400 }));
+      const out = waFormat(await gemini({ pref: 'ellen', system: system(ctx) + '\n' + (await identityCtx(ctx)), history: (image || images.length) ? [] : history(ctx), text: q, image, images, maxTokens: 400 }));
       if (!image && !images.length) remember(ctx, q, out);
       await plain(ctx, out);
       // stickers: si lo piden, o de vez en cuando como reacción

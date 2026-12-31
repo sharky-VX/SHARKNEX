@@ -53,7 +53,7 @@ export default [
       const image = media ? { buffer: await media.download(), mime: media.mime || 'image/jpeg' } : undefined;
       const { getMem, remember: rememberMem, tagQ } = await import('../lib/memory.js');
       const mk = `shark|${ctx.rt?.id || 'main'}|${ctx.chat}|${ctx.uid}`;
-      const out = waFormat(await geminiAny({ system: system + '\n' + idc, history: image ? [] : getMem(mk), text: q || 'Describe esta imagen.', image, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }, [cfg.sharkKey, cfg.geminiKey2, cfg.geminiKey]));
+      const out = waFormat(await geminiAny({ pref: 'shark', system: system + '\n' + idc, history: image ? [] : getMem(mk), text: q || 'Describe esta imagen.', image, maxTokens: 300, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }, [cfg.sharkKey, cfg.geminiKey2, cfg.geminiKey]));
       if (!image && q) rememberMem(mk, ctx.isGroup ? 'group' : 'private', tagQ(q, soyCreador), out);
       await ctx.send({ text: out }, { quoted: ctx.m });
       // siempre un sticker tsundere (salvo que la persona pidió no mandar)

@@ -76,12 +76,21 @@ V.ellen.after = () => {
 
 V.ia = async () => {
   const x = await api('/admin/ai');
+  const mm = await api('/admin/models');
   const op = (v, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'shark' ? 'SHARK' : v === 'ellen' ? 'Ellen' : 'Apagado'}</option>`;
+  const cur = mm.current || {};
+  const mop = (c) => `<option value="" ${!c ? 'selected' : ''}>Automático</option>` + mm.list.map((m) => `<option value="${m}" ${c === m ? 'selected' : ''}>${m}</option>`).join('');
   return `<div class="card hi"><h2 class="glow">IA del creador</h2><p class="mu sm">Elige quién te responde en privado al bot principal (a cualquier hora) y quién te escribe cada día.</p>
   <label for="iap">Privado (bot principal)</label><select id="iap">${op('shark', x.privAI)}${op('ellen', x.privAI)}${op('off', x.privAI)}</select>
   <label for="iad">Mensaje diario a tu número</label><select id="iad">${op('shark', x.daily.ai)}${op('ellen', x.daily.ai)}${op('off', x.daily.ai)}</select>
-  <button class="btn cut mt" data-act="saveia">Guardar</button></div>`;
+  <button class="btn cut mt" data-act="saveia">Guardar</button></div>
+  <div class="card hi"><h2 class="glow">Modelo de cada IA</h2><p class="mu sm">Elige el modelo que usa cada IA. Automático usa el de siempre.</p>
+  <label for="mS">SHARK</label><select id="mS">${mop(cur.shark)}</select>
+  <label for="mE">Ellen</label><select id="mE">${mop(cur.ellen)}</select>
+  <label for="mG">Gemini (.gemini / .ia)</label><select id="mG">${mop(cur.gemini)}</select>
+  <button class="btn cut mt" data-act="savemodels">Guardar modelos</button></div>`;
 };
+A.savemodels = async () => { await api('/admin/models', 'PUT', { shark: $('mS').value, ellen: $('mE').value, gemini: $('mG').value }); toast('Guardado'); };
 const sharkHist = [];
 V.shark = async () => {
   const adm = S.me.user.role === 'admin';
