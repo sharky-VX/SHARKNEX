@@ -28,6 +28,7 @@ import anime2 from './anime2.js';
 import kick from './kick.js';
 import banchat from './banchat.js';
 import antibots from './antibots.js';
+import deezer from './deezer.js';
 import extra from './extra.js';
 
 export const CATS = [
@@ -35,7 +36,7 @@ export const CATS = [
   { id: 'descargas', label: 'DESCARGAS' }, { id: 'info', label: 'INFO' }, { id: 'stickers', label: 'STICKERS' },
   { id: 'economia', label: 'ECONOMÍA' }, { id: 'gacha', label: 'GACHA' }, { id: 'anime', label: 'ANIME' }, { id: 'socket', label: 'SOCKET' }, { id: 'perfil', label: 'PERFIL' },
 ];
-const allCommands = [...kick, ...banchat, ...antibots, ...anime2, ...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3, ...music2, ...gemini, ...privado, ...anime];
+const allCommands = [...kick, ...banchat, ...antibots, ...deezer, ...anime2, ...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3, ...music2, ...gemini, ...privado, ...anime];
 
 // Los comandos anime del módulo anime2 tienen prioridad: si otro módulo usa el mismo nombre, se descarta
 const anime2Set = new Set(anime2);
