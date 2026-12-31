@@ -1,4 +1,3 @@
-import { MODEL_LIST } from '../lib/modelcfg.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -185,18 +184,6 @@ route('POST', '/api/ai', async (c) => {
   rememberMem(mk, 'web', text, out);
   return { reply: out };
 });
-route('GET', '/api/admin/models', () => ({ current: db.meta.data.models || {}, list: MODEL_LIST }), true, true);
-route('PUT', '/api/admin/models', (c) => {
-  const ok = new Set(['shark', 'ellen', 'gemini']);
-  db.meta.data.models ||= {};
-  for (const [k, v] of Object.entries(c.body || {})) {
-    if (!ok.has(k)) continue;
-    if (v && !MODEL_LIST.includes(v)) throw new Error('Modelo no válido');
-    if (v) db.meta.data.models[k] = v; else delete db.meta.data.models[k];
-  }
-  db.meta.save();
-  return { ok: true };
-}, true, true);
 route('GET', '/api/admin/ai', () => ({ privAI: db.meta.data.privAI || 'shark', daily: db.meta.data.daily || { ai: 'off' } }), true, true);
 route('PUT', '/api/admin/ai', (c) => {
   const ok = ['ellen', 'shark', 'off'];
