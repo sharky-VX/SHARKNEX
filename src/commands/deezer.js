@@ -23,7 +23,9 @@ export default [
       const card = cover && cover.length > 500
         ? await ctx.send({ image: cover, caption }, { quoted: ctx.m })
         : await ctx.send({ text: caption }, { quoted: ctx.m });
-      if (t.preview) await ctx.send({ audio: { url: t.preview }, mimetype: 'audio/mp4', fileName: `${t.title}.m4a` }, { quoted: card || ctx.m });
+      // el fragmento de Deezer es MP3: se descarga y se manda con su tipo real
+      const prev = t.preview ? await getBuf(t.preview, { timeout: 15000 }).catch(() => null) : null;
+      if (prev && prev.length > 500) await ctx.send({ audio: prev, mimetype: 'audio/mpeg', fileName: `${t.title}.mp3` }, { quoted: card || ctx.m });
     },
   },
 ];
