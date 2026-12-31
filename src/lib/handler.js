@@ -85,6 +85,7 @@ async function onMessage(rt, m, type) {
   const text = textOf(msg);
 
   if (isGroup && text) antilink(rt, m, chat, text, senderIds).catch(() => {})
+  if (isGroup && !fromMe) { const { antiBots } = await import('./antibots.js'); await antiBots(sock, chat, sender, text).catch(() => {}); }
   if (isGroup && !fromMe && t === 'imageMessage' && db.chats.data.groups[chat]?.autoMod !== false) {
     import('./automod.js').then((mod) => mod.autoModImage(rt, m, chat, sender)).catch(() => {});
   };
@@ -168,8 +169,8 @@ async function onMessage(rt, m, type) {
   if (cmd.owner && !realOwner && !DECOR.includes(cmd.name)) return;
   // solo el número vinculado al bot puede usar los comandos selfOnly (banchat)
   if (cmd.selfOnly && !fromMe) return;
-  // chat baneado: el bot no responde en él, salvo banchat del propio número para desbanear
-  if ((db.meta.data.bannedChats || {})[chat] && !(cmd.selfOnly && fromMe)) return;
+  // chat baneado: el bot ignora a los demás; el número vinculado sigue usando todo en ese chat
+  if ((db.meta.data.bannedChats || {})[chat] && !fromMe) return;
   // el menú no lleva reacciones de emoji
   const react = (['menu', 'ping'].includes(cmd.name) || cmd.cat === 'anime') ? () => {} : reactor(sock, key);
   react('🕒');
