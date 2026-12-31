@@ -44,7 +44,7 @@ export default [
       const info = await identityCtx(ctx).catch(() => '');
       const botNum = ctx.sock?.user?.id ? num(ctx.sock.user.id) : 'desconocido';
       const system = `${SYSTEM}\nNúmero donde está vinculado el bot: +${botNum}.${info ? `\n${info}` : ''}`;
-      const out = await geminiAny({ system, text: (q || 'Describe o analiza esto.') + extra, image, maxTokens: 900, models: ['gemini-flash-latest', 'gemini-flash-lite-latest'] }, [cfg.geminiKey2, cfg.geminiKey, cfg.sharkKey]);
+      const out = await geminiAny({ system, text: (q || 'Describe o analiza esto.') + extra, image, maxTokens: 450, models: ['gemini-flash-lite-latest', 'gemini-flash-latest'] }, [cfg.geminiKey2, cfg.geminiKey, cfg.sharkKey]);
       await ctx.send({ text: waFormat(out) }, { quoted: ctx.m });
     },
   },

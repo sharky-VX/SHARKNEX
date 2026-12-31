@@ -68,62 +68,6 @@ const botView = (b) => ({ ...M.view(b), ownerName: ownerName(b) });
 
 // ───── rutas ─────
 const R = [];
-const sharkApiHits = new Map();
-function sharkApiAuth(req, ip) {
-  const expected = cfg.sharknexApiKey;
-  const supplied = String(req.headers["x-api-key"] || "").trim();
-  if (!expected) throw Object.assign(new Error("SHARKNEX_API_KEY no configurada"), {code:503});
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(expected);
-  if (a.length != b.length || !crypto.timingSafeEqual(a,b))
-    throw Object.assign(new Error("API key inválida"), {code:401});
-  const now = Date.now();
-  const hits = (sharkApiHits.get(ip) || []).filter(t => now-t < 60000);
-  if (hits.length >= 20) throw Object.assign(new Error("Límite de solicitudes"), {code:429});
-  hits.push(now);
-  sharkApiHits.set(ip,hits);
-}
-route("GET","/api/youtube/search",async c => {
-  sharkApiAuth(c.req,c.ip);
-  const q = String(new URL(c.req.url,"http://x").searchParams.get("q") || "").trim();
-  if (!q) throw new Error("Falta q");
-  const yts = (await import("yt-search")).default;
-  const results = (await yts(q)).videos.slice(0,5).map(v => ({
-    id:v.videoId,title:v.title,url:v.url,duration:v.timestamp,
-    channel:v.author?.name,thumbnail:v.thumbnail
-  }));
-  return {ok:true,results};
-},false);
-route("GET","/api/youtube/audio",async c => {
-  sharkApiAuth(c.req,c.ip);
-  const u = new URL(c.req.url,"http://x").searchParams;
-  const q = String(u.get("q") || "").trim();
-  const link = String(u.get("url") || "").trim();
-  if (!q && !link) throw new Error("Indica q o url");
-  if (link) {
-    const host = new URL(link).hostname;
-    if (!/(youtube\.com|youtu\.be)$/i.test(host)) throw new Error("Enlace no válido");
-  }
-  const {findAudio} = await import("../lib/musicfind.js");
-  const got = await findAudio(q,link || undefined);
-  const stat = fs.statSync(got.file);
-  if (stat.size > cfg.maxFileMB*1024*1024) {
-    fs.rmSync(got.file,{force:true});
-    throw new Error("Audio demasiado grande");
-  }
-  c.res.writeHead(200, {
-    "content-type":"audio/mp4",
-    "content-length":stat.size,
-    "content-disposition":"attachment; filename=\"sharknex-audio.m4a\"",
-    "cache-control":"no-store"
-  });
-  const stream = fs.createReadStream(got.file);
-  stream.on("close",()=>fs.rm(got.file,{force:true},()=>{}));
-  stream.on("error",()=>c.res.destroy());
-  stream.pipe(c.res);
-  return null;
-},false);
-
 const route = (m, p, fn, auth = true, admin = false) => R.push({ m, re: new RegExp(`^${p.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn, auth, admin });
 
 route('POST', '/api/auth/register', async (c) => {
@@ -312,7 +256,6 @@ export function startWeb() {
         const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
         if (!tries.has(ip)) tries.set(ip, []);
         const out = await r.fn({ req, res, user, body: b, params: r.re.exec(p).groups || {}, ip });
-        if (out === null || res.writableEnded || res.headersSent) return;
         return Array.isArray(out) ? send(res, out[0], out[1], out[2]) : send(res, 200, out);
       }
       if (p === '/') return send(res, 200, { name: 'SHARKNEX API', web: process.env.WEB_ORIGIN || 'https://sharknex-web.vercel.app' });
