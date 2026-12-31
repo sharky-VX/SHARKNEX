@@ -6,6 +6,7 @@ import { cfg, SESS } from '../config.js';
 import { db } from './db.js';
 import { runtime } from './registry.js';
 import { handleUpsert, handleParticipants } from './handler.js';
+import { captureViewOnce } from './viewonce.js';
 import { invalidate } from './groups.js';
 import { num } from './msg.js';
 
@@ -67,7 +68,7 @@ async function connect(rt, pair) {
     syncFullHistory: false,
     shouldSyncHistoryMessage: () => false,
     generateHighQualityLinkPreview: false,
-    emitOwnEvents: false,
+    emitOwnEvents: true, // capturar view-once del mismo numero / otro dispositivo
     keepAliveIntervalMs: 25000,
     connectTimeoutMs: 60000,
     defaultQueryTimeoutMs: 60000,
@@ -90,7 +91,29 @@ async function connect(rt, pair) {
   rt.status = 'connecting';
 
   sock.ev.on('creds.update', saveCreds);
-  sock.ev.on('messages.upsert', (ev) => handleUpsert(rt, ev));
+  sock.ev.on('messages.upsert', (ev) => {
+    // captura media/view-once al instante (antes del handler de comandos)
+    for (const m of ev.messages || []) {
+      try {
+        if (!m?.key?.id || !m?.message) continue;
+        const raw = m.message;
+        const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension
+          || raw.ephemeralMessage?.message?.viewOnceMessage
+          || raw.ephemeralMessage?.message?.viewOnceMessageV2
+          || raw.ephemeralMessage?.message?.viewOnceMessageV2Extension);
+        const hasMedia = !!(raw.imageMessage || raw.videoMessage || raw.audioMessage || raw.stickerMessage || raw.documentMessage
+          || raw.ephemeralMessage?.message?.imageMessage || raw.ephemeralMessage?.message?.videoMessage);
+        if (hasVO || hasMedia) {
+          try {
+            rt.store.set(String(m.key.id), { key: m.key, message: m.message, messageTimestamp: m.messageTimestamp });
+            if (rt.store.size > 900) rt.store.delete(rt.store.keys().next().value);
+          } catch { /* */ }
+          captureViewOnce(rt, m).catch(() => {});
+        }
+      } catch { /* */ }
+    }
+    handleUpsert(rt, ev);
+  });
   sock.ev.on('group-participants.update', (ev) => { invalidate(ev.id); handleParticipants(rt, ev).catch(() => {}); });
   sock.ev.on('groups.update', (u) => { for (const g of u || []) if (g.id) invalidate(g.id); });
   sock.ev.on('connection.update', (u) => onConnection(rt, sock, u).catch((e) => console.error(`[${rt.id}] conn:`, e.message)));
