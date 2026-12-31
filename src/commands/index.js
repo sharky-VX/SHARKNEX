@@ -24,22 +24,17 @@ import gacha3 from './gacha3.js';
 import music2 from './music2.js';
 import gemini from './gemini.js';
 import privado from './privado.js';
-import anime2 from './anime2.js';
-import kick from './kick.js';
-import banchat from './banchat.js';
 import extra from './extra.js';
+import nsfw from './nsfw.js';
+import reacciones from './reacciones.js';
 
 export const CATS = [
   { id: 'ia', label: 'IA' }, { id: 'utils', label: 'UTILS' }, { id: 'grupos', label: 'GRUPOS' },
   { id: 'descargas', label: 'DESCARGAS' }, { id: 'info', label: 'INFO' }, { id: 'stickers', label: 'STICKERS' },
   { id: 'economia', label: 'ECONOMÍA' }, { id: 'gacha', label: 'GACHA' }, { id: 'anime', label: 'ANIME' }, { id: 'socket', label: 'SOCKET' }, { id: 'perfil', label: 'PERFIL' },
+  // NSFW no se agrega a CATS → queda oculto del .menu principal (se ve solo con .menu2)
 ];
-const allCommands = [...kick, ...banchat, ...anime2, ...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3, ...music2, ...gemini, ...privado, ...anime];
-
-// Los comandos anime del módulo anime2 tienen prioridad: si otro módulo usa el mismo nombre, se descarta
-const anime2Names = new Set(anime2.map((c) => c.name));
-const anime2Set = new Set(anime2);
-export const commands = allCommands.filter((c) => anime2Set.has(c) || !anime2Names.has(c.name));
+export const commands = [...ia, ...utils, ...grupos, ...descargas, ...info, ...stickers, ...economia, ...gacha, ...anime, ...socket, ...extra, ...audio, ...fun, ...panel, ...perfil, ...more, ...code, ...bots, ...music, ...gacha2, ...shark, ...eco2, ...eco3, ...eco4, ...gacha3, ...music2, ...gemini, ...privado, ...nsfw, ...reacciones];
 export const byName = new Map();
 for (const c of commands) for (const n of [c.name, ...(c.aliases || [])]) {
   if (byName.has(n)) console.warn(`[comandos] alias repetido: ${n}`);
