@@ -164,12 +164,7 @@ async function onMessage(rt, m, type) {
     isOwner = true;
   }
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
-  // decorar el bot (setname/setprefix/setbanner) ya lo validó el bloque DECOR, así que no se bloquea aquí
-  if (cmd.owner && !realOwner && !DECOR.includes(cmd.name)) return;
-  // solo el número vinculado al bot puede usar los comandos selfOnly (banchat)
-  if (cmd.selfOnly && !fromMe) return;
-  // chat baneado: el bot no responde en él, salvo banchat del propio número para desbanear
-  if ((db.meta.data.bannedChats || {})[chat] && !(cmd.selfOnly && fromMe)) return;
+  if (cmd.owner && !realOwner) return;
   // el menú no lleva reacciones de emoji
   const react = (['menu', 'ping'].includes(cmd.name) || cmd.cat === 'anime') ? () => {} : reactor(sock, key);
   react('🕒');
