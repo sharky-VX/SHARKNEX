@@ -443,7 +443,7 @@ async function nspick(ctx) {
   if (!data || !data.results?.length) {
     throw new CmdError(
       'No tienes busqueda pendiente.\n' +
-      '> Usa primero *.ph* o *.xnxx* con una busqueda.\n' +
+      '> Usa primero *.ph*, *.xnxx* o *.hentaila* con una busqueda.\n' +
       '> Luego *.nspick 1-10* (puedes elegir varios).',
       'NSFW',
     );
@@ -472,11 +472,10 @@ async function menu2(ctx) {
     `   ❀ 𓆩 ${bold('NSFW')} 𓆪 ❀\n│\n` +
     `│ ✦ *ph* <busqueda | enlace>\n│    ˚ʚ Pornhub: busca o descarga ɞ˚\n│\n` +
     `│ ✦ *xnxx* <busqueda | enlace>\n│    ˚ʚ XNXX: busca o descarga ɞ˚\n│\n` +
-    `│ ✦ *hentaila* <enlace>\n│    ˚ʚ HentaiLA: solo por enlace ɞ˚\n│\n` +
+    `│ ✦ *hentaila* <busqueda | enlace>\n│    ˚ʚ HentaiLA: busca o descarga ɞ˚\n│\n` +
     `│ ✦ *nspick* <1-10>\n│    ˚ʚ Elige uno o varios resultados ɞ˚\n│\n` +
     `│ ✦ *nsfw* on | off\n│    ˚ʚ Activa o apaga NSFW en el grupo ɞ˚\n│\n` +
-    `│ ✦ *menu2*\n│    ˚ʚ Este menu (oculto) ɞ˚\n│\n` +
-    `│ ✦ Reacciones GIF\n│    ˚ʚ .fuck .kiss .hug .blowjob .spank... ɞ˚\n│    ˚ʚ ~30 comandos · menciona a alguien ɞ˚\n\n` +
+    `│ ✦ *menu2*\n│    ˚ʚ Este menu (oculto) ɞ˚\n\n` +
     `> ✎ Oculto del menu principal\n` +
     `> ✎ Busca → lista → *.nspick N* (varios hasta 10 min)`;
 

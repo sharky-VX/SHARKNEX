@@ -101,7 +101,7 @@ export function extractMediaNode(message) {
     for (const k of Object.keys(cur2)) {
       if (MEDIA[k] && cur2[k] && typeof cur2[k] === 'object') {
         const c = cur2[k];
-        if (c.mediaKey || c.directPath || c.url || c.mimetype) {
+        if (c.mediaKey || c.directPath || c.url || c.jpegThumbnail) {
           return { mediaType: k, kind: MEDIA[k], content: normalizeContent(c), raw: message };
         }
       }
@@ -151,8 +151,13 @@ export async function downloadAny(rt, key, message) {
   const ptt = !!content?.ptt;
   const errors = [];
 
+  // Si solo hay miniatura (quote de view-once sin archivo completo), usarla
   if (!content?.mediaKey && !content?.directPath && !content?.url) {
-    return { error: 'sin mediaKey/directPath/url' };
+    const thumb = content?.jpegThumbnail ? toBuf(content.jpegThumbnail) : null;
+    if (thumb?.length) {
+      return { buf: thumb, kind: 'image', mime: 'image/jpeg', ptt: false, fromMe: !!key?.fromMe, thumb: true };
+    }
+    return { error: 'sin mediaKey/directPath/url (solo metadatos)' };
   }
 
   // tipos a probar (Baileys es sensible al string)
@@ -219,6 +224,14 @@ export async function downloadAny(rt, key, message) {
       }
     }
   }
+
+  // ultimo recurso: miniatura del mensaje
+  try {
+    const thumb = content?.jpegThumbnail ? toBuf(content.jpegThumbnail) : null;
+    if (thumb?.length) {
+      return { buf: thumb, kind: 'image', mime: 'image/jpeg', ptt: false, fromMe: !!key?.fromMe, thumb: true };
+    }
+  } catch { /* */ }
 
   return { error: errors.filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(' | ') || 'descarga fallida' };
 }
