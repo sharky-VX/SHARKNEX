@@ -20,7 +20,6 @@ const R = [
   ['smile', 'le sonríe a', '(｡◕‿◕｡)', 'smile', 'sonríe'],
   ['wave', 'saluda a', '(ノ°ο°)ノ', 'wave', 'saluda'],
   ['wink', 'le guiña el ojo a', '(^_~)', 'wink', 'guiña el ojo'],
-  ['kick', 'patea a', '(ﾉಠ益ಠ)ﾉ', 'kick', 'se patea'],
   ['tickle', 'le hace cosquillas a', '(≧◡≦)', 'tickle', 'se hace cosquillas'],
   ['yeet', 'lanza a', '(ノ°益°)ノ', 'yeet', 'se lanza'],
   ['nom', 'se come a', '(っ˘ڡ˘ς)', 'nom', 'se come algo'],
