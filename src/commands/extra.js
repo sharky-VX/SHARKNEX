@@ -37,10 +37,9 @@ export default [
     },
   },
   {
-    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce la canción: ficha con portada y la canción completa',
+    name: 'shazam', aliases: ['whatmusic', 'quecancion'], cat: 'descargas', usage: '(responde a un audio/video) o <enlace>', desc: 'Reconoce la canción y manda su ficha con la imagen',
     run: async (ctx) => {
       const { recognize } = await import('../lib/shazam.js');
-      const { findAudio } = await import('../lib/musicfind.js');
       const { getBuf } = await import('../lib/http.js');
       const link = (ctx.text || '').match(/https?:\/\/\S+/)?.[0];
       const media = link ? null : ctx.media(['audio', 'video', 'document']);
@@ -53,28 +52,16 @@ export default [
       } else buf = await media.download();
       const hit = await recognize(buf);
       if (!hit || !hit.title) throw new CmdError('No reconocí la canción. Prueba con un audio más claro (5–15 s) sin mucho ruido.', 'SHAZAM');
-      const query = [hit.title, hit.artist].filter(Boolean).join(' ');
-      // portada y canción completa al mismo tiempo (así llega más rápido)
-      const [coverBuf, track] = await Promise.all([
-        hit.cover ? getBuf(hit.cover, { timeout: 8000 }).catch(() => null) : Promise.resolve(null),
-        findAudio(query).catch(() => null),
-      ]);
-      const cover = coverBuf || (track?.meta?.thumbnail ? await getBuf(track.meta.thumbnail, { timeout: 8000 }).catch(() => null) : null);
+      const cover = hit.cover ? await getBuf(hit.cover, { timeout: 6000 }).catch(() => null) : null;
       const caption = [
         '✦ *SHAZAM* ✦', '',
-        `✦ *Título:* ${hit.title}`,
-        hit.artist ? `✦ *Artista:* ${hit.artist}` : null,
-        hit.album ? `✦ *Álbum:* ${hit.album}` : null,
-        track?.meta?.duration_string ? `✦ *Duración:* ${track.meta.duration_string}` : null,
-        '', '❀',
+        `❀ *Canción:* ${hit.title}`,
+        hit.artist ? `❀ *Artista:* ${hit.artist}` : null,
+        hit.album ? `❀ *Álbum:* ${hit.album}` : null,
+        hit.year ? `❀ *Año:* ${hit.year}` : null,
       ].filter((x) => x !== null).join('\n');
-      try {
-        // primero la ficha con la portada; el audio va como respuesta, justo debajo
-        const cardMsg = cover ? await ctx.send({ image: cover, caption }, { quoted: ctx.m }) : await ctx.send({ text: caption }, { quoted: ctx.m });
-        if (track?.file) await ctx.send({ audio: { url: track.file }, mimetype: 'audio/mp4', fileName: `${query.replace(/[^\w\s\-.]/g, '').slice(0, 80)}.m4a` }, { quoted: cardMsg || ctx.m });
-      } finally {
-        if (track?.file) fs.rmSync(track.file, { force: true });
-      }
+      if (cover && cover.length > 500) await ctx.send({ image: cover, caption }, { quoted: ctx.m });
+      else await ctx.send({ text: caption }, { quoted: ctx.m });
     },
   },
 ];
