@@ -107,6 +107,8 @@ async function gifMp4(url) {
     // miniatura obligatoria: del GIF original; si falla, del MP4 convertido
     await ffmpeg(['-y', '-i', inp, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 })
       .catch(() => ffmpeg(['-y', '-i', out, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', thumbF], { timeout: 20000 }).catch(() => {}));
+    // si no se pudo sacar un cuadro, se usa una miniatura de color (nunca se manda gris)
+    if (!fs.existsSync(thumbF)) await ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=0x5b4a7a:s=320x240', '-frames:v', '1', '-q:v', '5', thumbF], { timeout: 20000 }).catch(() => {});
     const thumb = fs.existsSync(thumbF) ? fs.readFileSync(thumbF) : null;
     return { mp4: fs.readFileSync(out), thumb };
   } finally { rm(inp, out, thumbF); }
