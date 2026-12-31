@@ -11,7 +11,6 @@ import { CmdError } from './errors.js';
 import { send } from './send.js';
 import { unwrap, ctype, textOf, num, isGroupJid, isPn, MEDIA, parseCommand } from './msg.js';
 import { getMeta, findParticipant, isAdminP, once } from './groups.js';
-import { captureViewOnce } from './viewonce.js';
 
 const SKIP = new Set(['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'pollUpdateMessage',
   'keepInChatMessage', 'encReactionMessage', 'editedMessage', 'pinInChatMessage', 'messageContextInfo']);
@@ -53,25 +52,6 @@ async function onMessage(rt, m, type) {
   if (!key?.id || !m.message) return;
   const chat = key.remoteJid;
   if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter') || chat.endsWith('@broadcast')) return;
-
-  // CAPTURAR MEDIA ANTES de filtrar seen/sent (view-once caduca rapido)
-  {
-    const raw = m.message || {};
-    const hasVO = !!(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension
-      || raw.ephemeralMessage?.message?.viewOnceMessage
-      || raw.ephemeralMessage?.message?.viewOnceMessageV2
-      || raw.ephemeralMessage?.message?.viewOnceMessageV2Extension);
-    const inner = unwrap(raw);
-    const mt = ctype(inner);
-    if (hasVO || MEDIA[mt]) {
-      try {
-        rt.store.set(String(key.id), { key: m.key, message: m.message, messageTimestamp: m.messageTimestamp, pushName: m.pushName });
-        if (rt.store.size > 800) rt.store.delete(rt.store.keys().next().value);
-      } catch { /* */ }
-      captureViewOnce(rt, m).catch(() => {});
-    }
-  }
-
   if (rt.sent.has(key.id) || rt.seen.has(key.id)) return;
   remember(rt.seen, key.id, 1000);
 
@@ -184,7 +164,12 @@ async function onMessage(rt, m, type) {
     isOwner = true;
   }
   // comandos de owner: si los ejecuta otra persona, el bot no responde ni reacciona
-  if (cmd.owner && !realOwner) return;
+  // decorar el bot (setname/setprefix/setbanner) ya lo validó el bloque DECOR, así que no se bloquea aquí
+  if (cmd.owner && !realOwner && !DECOR.includes(cmd.name)) return;
+  // solo el número vinculado al bot puede usar los comandos selfOnly (banchat)
+  if (cmd.selfOnly && !fromMe) return;
+  // chat baneado: el bot no responde en él, salvo banchat del propio número para desbanear
+  if ((db.meta.data.bannedChats || {})[chat] && !(cmd.selfOnly && fromMe)) return;
   // el menú no lleva reacciones de emoji
   const react = (['menu', 'ping'].includes(cmd.name) || cmd.cat === 'anime') ? () => {} : reactor(sock, key);
   react('🕒');
@@ -216,12 +201,7 @@ async function onMessage(rt, m, type) {
           kind, mime: c.mimetype, seconds: c.seconds, animated: !!(c.isAnimated || c.gifPlayback), ptt: !!c.ptt,
           download: async () => {
             const { WA } = await import('./wa.js');
-            // Preferir el mensaje completo del store (necesario para view-once / reintentos)
-            const stored = s.key?.id ? rt.store.get(s.key.id) : null;
-            const payload = stored
-              ? { key: stored.key || s.key, message: stored.message }
-              : { key: s.key, message: { [mt]: c } };
-            return WA.downloadMediaMessage(payload, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+            return WA.downloadMediaMessage({ key: s.key, message: s.msg }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
           },
         };
       }
@@ -261,11 +241,9 @@ async function onMessage(rt, m, type) {
       await send(rt, chat, { text: `✦ ${name.toUpperCase()}\n> ✎ Estado: *Bot desactivado*\n> ✎ ${name.charAt(0) + name.slice(1).toLowerCase()} está en pausa` }, { quoted: m }).catch(() => {});
       return;
     }
-    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false) || (cat === 'nsfw' && gc.nsfw === false);
+    const off = (cat) => (cat === 'economia' && gc.economy === false) || (cat === 'gacha' && gc.gacha === false);
     if (off(cmd.cat)) {
-      const label = cmd.cat === 'gacha' ? 'Gacha' : cmd.cat === 'nsfw' ? 'NSFW' : 'Economía';
-      const cmdOn = cmd.cat === 'gacha' ? 'gacha' : cmd.cat === 'nsfw' ? 'nsfw' : 'economia';
-      await send(rt, chat, { text: buildCard({ title: label, body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmdOn} on` }) }, { quoted: m }).catch(() => {});
+      await send(rt, chat, { text: buildCard({ title: cmd.cat === 'gacha' ? 'Gacha' : 'Economía', body: `Está desactivado en este grupo. Un admin puede activarlo con .${cmd.cat === 'gacha' ? 'gacha' : 'economia'} on` }) }, { quoted: m }).catch(() => {});
       return;
     }
   }

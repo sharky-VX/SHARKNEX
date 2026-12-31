@@ -141,8 +141,10 @@ export default R.map(([name, verb, face, cat, solo]) => ({
     const gif = cat.startsWith('w:')
       ? await getJson(`https://api.waifu.pics/sfw/${cat.slice(2)}`, { timeout: 8000 }).then((j) => j.url).catch(() => null)
       : await getJson(`https://nekos.best/api/v2/${cat}`, { timeout: 8000 }).then((j) => j.results?.[0]?.url).catch(() => null);
+    // GIF de reacción como GIF (video en bucle) con miniatura, y el texto debajo
     const conv = gif ? await gifMp4(gif).catch(() => null) : null;
     if (conv?.mp4) return ctx.send({ video: conv.mp4, gifPlayback: true, mimetype: 'video/mp4', jpegThumbnail: conv.thumb || undefined, caption: body, mentions }, { quoted: ctx.m });
+    return ctx.send({ text: body, mentions }, { quoted: ctx.m });
     return ctx.send({ text: body, mentions }, { quoted: ctx.m });
   },
 }));
