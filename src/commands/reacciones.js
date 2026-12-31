@@ -54,7 +54,7 @@ async function react(ctx, {
   name,
   gifs,
   lines, // (a, b) => string[]  a=autor, b=objetivo
-  needTarget = true,
+  needTarget = false,
 }) {
   let target = ctx.target();
   if (needTarget && !target) {
