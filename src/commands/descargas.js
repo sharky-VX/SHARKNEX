@@ -107,7 +107,17 @@ async function viaYtdlp(ctx, name, hosts) {
 }
 
 async function youtube(ctx, kind) {
-  return youtubeCore(ctx, kind); // solo YouTube
+  try {
+    return await youtubeCore(ctx, kind); // solo YouTube
+  } catch (e) {
+    if (e?.user) throw e;
+    const txt = String(e?.message || e);
+    // YouTube bloquea la descarga desde el servidor: se avisa con el enlace, sin el error técnico
+    if (/player response|Sign in|confirm you|bot|429|Forbidden|403|HTTP Error/i.test(txt)) {
+      throw new CmdError('YouTube bloqueó la descarga desde este servidor. Puedes escucharla o verla aquí: ' + (ctx.lastYtUrl || 'busca el título en YouTube'), 'PLAY');
+    }
+    throw e;
+  }
 }
 
 // ───────── TikTok ─────────
