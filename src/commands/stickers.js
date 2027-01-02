@@ -75,10 +75,21 @@ export default [
           return;
         } // TikTok: primero se baja el video directo (rápido); si no responde, yt-dlp
         const { getJson, getBuf } = await import('../lib/http.js');
-        const tk = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(link)}&hd=0`, { timeout: 12000 }).catch(() => null);
-        const play = tk?.data?.play || tk?.data?.hdplay;
-        if (play) buf = await getBuf(play.startsWith('/') ? `https://www.tikwm.com${play}` : play, { timeout: 30000 });
-        else { file = (await ytdlp(link, 'video')).file; buf = fs.readFileSync(file); } }
+        // tikwm y yt-dlp a la vez: gana el primero que responda con el video
+        const fromTikwm = (async () => {
+          const tk = await getJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(link)}&hd=0`, { timeout: 8000 });
+          const play = tk?.data?.play || tk?.data?.hdplay;
+          if (!play) throw new Error('sin video en tikwm');
+          const b = await getBuf(play.startsWith('/') ? `https://www.tikwm.com${play}` : play, { timeout: 20000 });
+          if (!b || b.length < 1000) throw new Error('video vacío');
+          return b;
+        })();
+        const fromYt = (async () => {
+          const f = (await ytdlp(link, 'video')).file;
+          try { return fs.readFileSync(f); } finally { fs.rmSync(f, { force: true }); }
+        })();
+        buf = await Promise.any([fromTikwm, fromYt]);
+      }
       else {
         const media = ctx.media(['video']);
         if (!media) throw usageErr('Responde a un video (máx. 30 s) o pega un enlace de TikTok.');
