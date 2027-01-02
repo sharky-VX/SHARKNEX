@@ -81,15 +81,11 @@ const webp = (buf, sec, fps, q, size = SIZE) => ff(buf, 'webp', (o) => ['-y', '-
 // un reintento con menos calidad. Cada codificación tiene límite de tiempo.
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo')), ms))]);
 export async function buildAnimated(buf, sec) {
-  // regla: máximo 1 MB SIEMPRE. Se empieza con la mejor calidad y se baja calidad y resolución
-  // hasta que quepa. Nunca se cambia la duración (30 s exactos o la del video).
-  const q = sec <= 6 ? 60 : sec <= 12 ? 52 : sec <= 20 ? 44 : 36;
-  const plan = [
-    { fps: 20, q, size: 512 }, { fps: 15, q: q - 14, size: 512 }, { fps: 15, q: 30, size: 480 },
-    { fps: 12, q: 22, size: 400 }, { fps: 12, q: 14, size: 360 }, { fps: 10, q: 10, size: 320 }, { fps: 10, q: 5, size: 256 },
-  ];
+  // Una sola pasada con la calidad que cabe en 1 MB según la duración. Nunca se acorta el sticker.
+  const first = sec <= 10 ? { fps: 20, q: 50, size: 512 } : sec <= 20 ? { fps: 15, q: 34, size: 480 } : { fps: 12, q: 22, size: 400 };
+  const plan = [first, { fps: 10, q: 12, size: 320 }, { fps: 10, q: 5, size: 256 }];
   for (const t of plan) {
-    const w = await withTimeout(webp(buf, sec, t.fps, Math.max(3, t.q), t.size), 90000).catch(() => null);
+    const w = await withTimeout(webp(buf, sec, t.fps, t.q, t.size), 60000).catch(() => null);
     if (w && w.length >= 2500 && isAnimatedWebp(w) && w.length <= MAX_WEBP) return w;
   }
   throw new Error('No se pudo hacer un sticker de 1 MB o menos');

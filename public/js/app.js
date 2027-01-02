@@ -90,6 +90,7 @@ V.ia = async () => {
   <label for="mG">Gemini (.gemini / .ia)</label><select id="mG">${mop(cur.gemini)}</select>
   <button class="btn cut mt" data-act="savemodels">Guardar modelos</button></div>`;
 };
+A.savemodels = async () => { await api('/admin/models', 'PUT', { shark: $('mS').value, ellen: $('mE').value, gemini: $('mG').value }); toast('Guardado'); };
 const sharkHist = [];
 V.shark = async () => {
   const adm = S.me.user.role === 'admin';
@@ -238,7 +239,6 @@ const A = {
   reg: async () => { const r = await api('/admin/settings', 'PATCH', { registration: !S.me.registration }); S.me.registration = r.registration; route(); },
   deluser: async (el) => { if (!confirm('¿Eliminar este usuario y sus bots?')) return; await api(`/admin/users/${el.dataset.id}`, 'DELETE'); route(); },
 };
-A.savemodels = async () => { await api('/admin/models', 'PUT', { shark: $('mS').value, ellen: $('mE').value, gemini: $('mG').value }); toast('Guardado'); };
 A.saveia = async () => { await api('/admin/ai', 'PUT', { privAI: $('iap').value, daily: $('iad').value }); toast('Guardado'); };
 A.savesharkp = async () => { await api('/shark/prompt', 'PUT', { prompt: $('sp').value }); toast('Prompt de SHARK guardado'); };
 A.resetsharkp = async () => { if (!confirm('¿Restaurar el prompt original de SHARK?')) return; const { original } = await api('/shark/prompt'); await api('/shark/prompt', 'PUT', { prompt: original }); route(); };
