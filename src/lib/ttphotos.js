@@ -16,7 +16,9 @@ export async function ttPhotos(u) {
   for (const m of (isPhotos ? html.matchAll(/"imageURL":\{"urlList":\[([^\]]+)\]/g) : [])) {
     const list = [...m[1].matchAll(/"(https:[^"]+)"/g)].map((x) => x[1]);
     const x = list.length ? pickImage(list) : null;
-    if (x && !images.includes(x)) images.push(x);
+    // misma imagen con otro enlace (tamaño o formato) = duplicado: se cuenta una sola vez
+    const id = (u) => u.split('~')[0].split('?')[0];
+    if (x && !images.some((i) => id(i) === id(x))) images.push(x);
   }
   const music = html.match(/"playUrl":"(https:[^"]+)"/)?.[1]?.replace(/\\u002F/g, '/') || null;
   return { images: images.slice(0, 10), music };

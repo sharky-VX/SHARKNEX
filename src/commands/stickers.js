@@ -63,14 +63,17 @@ export default [
             sec = Math.min(30, await SSA.probeSec(musicBuf).catch(() => 10));
             opus = await SSA.buildOpus(musicBuf, sec).catch(() => null);
           }
-          for (const b of bufs) {
+          // todas las imágenes se preparan a la vez y se mandan en orden
+          const prepared = await Promise.all(bufs.map(async (b) => {
             if (opus) {
-              // cada imagen se vuelve una animación de la misma duración del audio, con el sonido
               const w = SSA.isAnimatedWebp(b) ? await SSA.buildAnimated(b, sec).catch(() => null) : await SSA.imageToAnimFit(b, 'jpg', sec).catch(() => null);
-              if (w) { await SSA.sendSoundSticker(ctx.sock, ctx.chat, w, opus, ctx.m, sec); continue; }
+              if (w) return { sound: true, w };
             }
-            const w = await toWebp(b, { animated: SSA.isAnimatedWebp(b), pack, author, seconds: 6 });
-            await ctx.send({ sticker: w }, { quoted: ctx.m });
+            return { sound: false, w: await toWebp(b, { animated: SSA.isAnimatedWebp(b), pack, author, seconds: 6 }) };
+          }));
+          for (const p of prepared) {
+            if (p.sound) await SSA.sendSoundSticker(ctx.sock, ctx.chat, p.w, opus, ctx.m, sec);
+            else await ctx.send({ sticker: p.w }, { quoted: ctx.m });
           }
           return;
         } // TikTok: primero se baja el video directo (rápido); si no responde, yt-dlp
